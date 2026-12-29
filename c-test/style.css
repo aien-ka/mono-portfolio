@@ -213,3 +213,20 @@ dialog#site-menu:not([open]){display:none}
 @media(max-width:374px){#site-menu .menu-frame{padding-inline:14px}.info-shell .info-content{margin-top:35px}}
 @media(min-width:768px){#site-menu .menu-frame{padding-inline:36px}#site-menu .menu-main{margin-top:70px;margin-left:auto;width:min(100%,420px)}.shell.info-shell .info-content{margin-inline:0;margin-top:48px;max-width:640px}}
 @media(max-height:520px){#site-menu .menu-main{margin-top:20px;gap:3px}#site-menu .menu-controls{padding-top:16px}}
+
+/* ABOUT — restrained editorial text layout, user-supplied profile and rates */
+.info-section.about-section{margin:0 0 56px}
+.about-section .info-heading{font-family:Poppins,"Noto Sans JP",Arial,sans-serif;font-size:16px;line-height:1.6;font-weight:400;margin:0 0 20px}
+.about-text,.price-list,.process-step h3{font-family:"Noto Sans JP","Hiragino Sans","Yu Gothic",Meiryo,Arial,sans-serif;font-size:14px;font-weight:400;line-height:1.95;overflow-wrap:anywhere}
+.about-text{white-space:pre-wrap;margin:0 0 20px}
+.about-activities{margin-top:26px}
+.price-list{margin:0 0 22px;padding:0}
+.price-list>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:10px;align-items:baseline;margin:0 0 8px}
+.price-list dt,.price-list dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.price-list dd{text-align:right;font-variant-numeric:tabular-nums}
+.price-notes{font-size:13px;line-height:1.9;color:#555}
+.process-step{margin-top:24px}
+.process-step h3{line-height:1.7;margin:0 0 7px}
+.process-step .about-text{margin-bottom:0}
+@media(max-width:340px){.price-list>div{gap:6px;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr)}.price-list{font-size:13px}}
+@media(min-width:768px){.info-section.about-section{margin-bottom:64px}.price-list{max-width:510px}}
