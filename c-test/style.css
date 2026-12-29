@@ -116,18 +116,12 @@ dialog::backdrop{background:rgba(0,0,0,.56)}
 .image-edit{min-width:44px;min-height:44px;padding:4px;color:#111;font-size:12px;text-decoration:underline;text-underline-offset:2px}
 .sort-tools{display:flex;align-items:center;gap:8px;min-height:44px;position:sticky;top:0;z-index:2;background:#fff;padding:3px 0}
 .sort-tools button{min-height:44px}.sort-hint{font-size:12px;color:#555}
-.sort-done,.sort-fallback{display:none}
+.sort-done{display:none}
 .editing-sort .sort-start,.editing-sort .image-edit,.editing-sort .image-panel,.editing-sort .sticky-actions,.editing-sort .upload-picker{display:none}
 .editing-sort .sort-done{display:inline-flex}
-.editing-sort .sort-fallback{display:flex;justify-content:space-between;gap:2px}
-.sort-fallback button{border:1px solid #ccc;min-width:44px;min-height:44px;font-size:14px}
-.editing-sort .image-tap{touch-action:none;animation:sort-jiggle .28s ease-in-out infinite alternate;border-style:dashed;border-color:#111}
-.editing-sort .image-tile:nth-child(even) .image-tap{animation-delay:-.16s}
-@keyframes sort-jiggle{from{transform:rotate(-1.2deg)}to{transform:rotate(1.2deg)}}
-@media(prefers-reduced-motion:reduce){.editing-sort .image-tap{animation:none;transform:none;border:2px dashed #111}}
+.editing-sort .image-tap{touch-action:none;border-style:dashed;border-color:#111}
 .drag-origin{opacity:.25}
 .drag-ghost{position:fixed!important;z-index:10000!important;pointer-events:none!important;opacity:.92;margin:0;transform:scale(1.03);background:#fff}
-.drag-ghost .image-tap{animation:none}
 .image-panel{margin-top:8px}.image-panel .image-editor-row{display:flex;gap:12px;align-items:flex-start}.image-panel .image-preview{width:76px;flex:0 0 76px;aspect-ratio:210/297}
 .image-panel .image-preview img{width:100%;height:auto}
 .image-panel .image-editor-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:10px}
@@ -144,4 +138,3 @@ dialog::backdrop{background:rgba(0,0,0,.56)}
 @media(min-width:768px){.home-shell .header{margin-bottom:12px}.home-shell .nav{justify-content:flex-start;gap:26px}.home-shell .nav button{min-width:36px}}
 
 .image-tap:focus-visible{outline:2px solid #111;outline-offset:4px}
-.sort-fallback button:disabled{opacity:.35}
