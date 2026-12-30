@@ -107,8 +107,8 @@ export async function cmsChange(db,v){
  if(new TextEncoder().encode(draftJSON).length>700000||new TextEncoder().encode(pubJSON).length>700000)fail(413,'CMSデータの容量上限に達しました。');
  const time=Math.floor(Date.now()/1000);
  const res=current.revision===0
- ?await db.prepare('INSERT INTO cms_state(id,revision,draft_json,published_json,updated_at,last_action) VALUES(1,1,?,?,?,?) ON CONFLICT(id) DO NOTHING').bind(draftJSON,pubJSON,time,original).run()
- :await db.prepare('UPDATE cms_state SET revision=revision+1,draft_json=?,published_json=?,updated_at=?,last_action=? WHERE id=1 AND revision=?').bind(draftJSON,pubJSON,time,original).run();
- if(res.meta.changes!==1)fail(409,'他の端末で変更されました。入力は保持されています。');
+ ?await db.prepare('INSERT INTO cms_state(id,revision,draft_json,published_json,updated_at,last_action) VALUES(1,1,?,?,?,?) ON CONFLICT(id) DO NOTHING RETURNING revision').bind(draftJSON,pubJSON,time,original).first()
+ :await db.prepare('UPDATE cms_state SET revision=revision+1,draft_json=?,published_json=?,updated_at=?,last_action=? WHERE id=1 AND revision=? RETURNING revision').bind(draftJSON,pubJSON,time,original,current.revision).first();
+ if(res?.revision!==current.revision+1)fail(409,'他の端末で変更されました。入力は保持されています。');
  return {revision:current.revision+1,draft,published:pub};
 }
