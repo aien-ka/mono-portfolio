@@ -12,7 +12,10 @@
 ## Stage 2 (認証)
 - [x] 管理者パスキー候補・利用者検証・オリジン・RP ID・チャレンジ再利用防止（SimpleWebAuthn実署名CI合格、本番未反映）
 - [x] パスワード＋TOTP、初回登録の本人確認、OTP再利用防止、試行制限、紛失用回復コード、回復時の全セッション失効（実SQLite試験47件合格）
-- [ ] 端末内QR表示、復旧通知、依存ロック・監査、本番Worker・Chrome/Safari実機・所有者初回登録と復旧試験
+- [x] 端末内QR表示、機械デコード一致（Chromium・WebKit）
+- [x] 隔離Workerd/D1/R2、スマホ幅ブラウザ操作、実署名・再登録・回復試験（CI run 52694991360）
+- [x] 実行時依存 npm audit（0 vulnerabilities）、CI lockfile artifact生成
+- [ ] 復旧通知、本番用lockfileの確認、本番Worker・Chrome/Safari実機・所有者初回登録と復旧試験
 - [ ] 認証・アカウント回復・要素登録/削除・セッション管理のASVS/NIST試験
 - [ ] 完全な漏洩・一般的パスワードブロックリスト、既存パスワードの安全な移行（サービス上でKDF性能・上限も確認）
 ## Stage 3 (その他のセキュリティ)
