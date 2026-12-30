@@ -13,5 +13,5 @@
 - Cloudflare D1のTime Travel自体はR2画像を復元しない。管理用のD1/R2バックアップ双方が必要。ホストの実際の契約・管理権限・復元方法を別途確認する。
 - 本番公開条件: 実データを安全に退避し別の隔離環境で復元検証、実運用鍵保管・定期実行と監視・失敗通知、旧環境の保全、オーナーによる認証再セットアップ。復元先の公開はこの後に承認を得てから。
 ## 試験
-`node c-test/backend/tests/backup-restore.test.mjs`（依存は既存の Wrangler が lockfile に固定した Miniflare、外部通信なし）。実ローカル D1/R2 と Worker API のフィクスチャを使う。CI結果を確認してから合格判定。
+`node c-test/backend/tests/backup-restore.test.mjs`（依存は既存の Wrangler の公式 getPlatformProxy（remoteBindings:false）、外部通信なし）。実ローカル D1/R2 と Worker API のフィクスチャを使う。CI結果を確認してから合格判定。
 参照: https://developers.cloudflare.com/d1/reference/time-travel/ 、https://developers.cloudflare.com/d1/cli-commands/ 。

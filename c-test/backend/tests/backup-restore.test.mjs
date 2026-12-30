@@ -1,4 +1,4 @@
-import {Miniflare} from 'miniflare';
+import {getPlatformProxy} from 'wrangler';
 import {createHmac,randomBytes,randomUUID,createHash} from 'node:crypto';
 import {deflateSync} from 'node:zlib';
 import fs from 'node:fs/promises';
@@ -9,10 +9,12 @@ import worker from '../worker.js';
 import {createBackup,verifyBackup,restoreFresh} from '../backup/backup.mjs';
 
 const migrations=['0000_initial.sql','0001_sessions.sql','0002_mfa.sql','0003_security_notifications.sql'];
-const runtime=new Miniflare({modules:true,script:"export default {fetch(){return new Response('fixture')}}",compatibilityDate:'2025-09-01',d1Databases:{SOURCE:'source',DEST:'dest',LEGACY:'legacy',LEGACY_DEST:'legacy-dest',EMPTY:'empty'},r2Buckets:{SOURCE_R2:'source-r2',DEST_R2:'dest-r2',LEGACY_R2:'legacy-r2',LEGACY_DEST_R2:'legacy-dest-r2',EMPTY_R2:'empty-r2'}});
 const temp=await fs.mkdtemp(path.join(os.tmpdir(),'works-backup-fixture-')),key=randomBytes(32);
+const fixtureNames=['SOURCE','DEST','LEGACY','LEGACY_DEST','EMPTY'];const configPath=path.join(temp,'wrangler.json');
+await fs.writeFile(configPath,JSON.stringify({name:'works-backup-fixture',compatibility_date:'2025-09-01',d1_databases:fixtureNames.map(name=>({binding:name,database_name:'fixture-'+name.toLowerCase().replaceAll('_','-'),database_id:randomUUID(),remote:false})),r2_buckets:fixtureNames.map(name=>({binding:name+'_R2',bucket_name:'fixture-'+name.toLowerCase().replaceAll('_','-')+'-r2',remote:false}))}));
+const runtime=await getPlatformProxy({configPath,persist:false,remoteBindings:false});
 const freshEnv=(DB,BUCKET)=>({DB,BUCKET,BOOTSTRAP_PASSWORD:randomBytes(24).toString('hex'),PASSWORD_PEPPER:randomBytes(32).toString('hex'),SESSION_SECRET:randomBytes(32).toString('hex'),MFA_ENCRYPTION_KEY:randomBytes(32).toString('base64url'),MFA_BOOTSTRAP_CODE:randomBytes(32).toString('hex'),PASSKEY_ENABLED:'1'});
-const binding=async (db,b)=>({DB:await runtime.getD1Database(db),BUCKET:await runtime.getR2Bucket(b)});
+const binding=async (db,b)=>({DB:runtime.env[db],BUCKET:runtime.env[b]});
 const migrate=async(db,legacy=false)=>{for(const f of legacy?migrations.slice(0,1):migrations){const sql=await fs.readFile(new URL('../'+f,import.meta.url),'utf8');for(const statement of sql.split('--> statement-breakpoint').map(x=>x.trim()).filter(Boolean))await db.prepare(statement).run()}};
 const call=async(env,route,method='GET',token,data,status=200,mime='application/json')=>{const headers={};if(token)headers.Authorization='Bearer '+token;if(data!==undefined)headers['Content-Type']=mime;const r=await worker.fetch(new Request('https://fixture.invalid/api/'+route,{method,headers,body:data===undefined?undefined:Buffer.isBuffer(data)?data:JSON.stringify(data)}),env);assert.equal(r.status,status,route+' HTTP status');return mime==='image/png'||route.startsWith('assets/')?r:await r.json()};
 const otp=secret=>{let value=0,bits=0,out=[];for(const x of secret){value=(value<<5)|'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(x);bits+=5;if(bits>=8){out.push((value>>>(bits-8))&255);bits-=8}}const b=Buffer.alloc(8);b.writeBigUInt64BE(BigInt(Math.floor(Date.now()/30000)));const h=createHmac('sha1',Buffer.from(out)).update(b).digest(),i=h.at(-1)&15;return String((h.readUInt32BE(i)&0x7fffffff)%1000000).padStart(6,'0')};
