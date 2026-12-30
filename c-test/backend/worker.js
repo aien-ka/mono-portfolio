@@ -30,7 +30,18 @@ const unb64=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),x=>x.
 function err(status,message){throw Object.assign(Error(message),{status})}
 function headers(req){const h={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow','Referrer-Policy':'no-referrer','Vary':'Origin'};if(req.headers.get('Origin')===FRONTEND){h['Access-Control-Allow-Origin']=FRONTEND;h['Access-Control-Allow-Methods']='GET, POST, PUT, OPTIONS';h['Access-Control-Allow-Headers']='Authorization, Content-Type';h['Access-Control-Max-Age']='600'}return h}
 function json(req,data,status=200){return new Response(JSON.stringify(data),{status,headers:{...headers(req),'Content-Type':'application/json; charset=utf-8'}})}
-async function body(req,max=1000000){const length=Number(req.headers.get('Content-Length')||0);if(length>max)err(413,'データが大きすぎます。');const s=await req.text();if(txt.encode(s).length>max)err(413,'データが大きすぎます。');try{return JSON.parse(s)}catch{err(400,'データ形式が正しくありません。')}}
+async function boundedBody(req,max,message='データが大きすぎます。'){
+ const declared=req.headers.get('Content-Length');if(declared!==null&&(!/^[0-9]+$/.test(declared)||Number(declared)>max))err(413,message);
+ if(!req.body)return new ArrayBuffer(0);
+ const reader=req.body.getReader(),chunks=[];let total=0;
+ try{while(true){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>max){reader.cancel().catch(()=>{});err(413,message)}chunks.push(value)}}
+ finally{reader.releaseLock()}
+ const bytes=new Uint8Array(total);let offset=0;for(const part of chunks){bytes.set(part,offset);offset+=part.byteLength}return bytes.buffer;
+}
+async function body(req,max=1000000){
+ if(req.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase()!=='application/json')err(415,'JSON形式で送信してください。');
+ const data=await boundedBody(req,max);try{const v=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(data));if(!v||typeof v!=='object'||Array.isArray(v))throw Error('invalid JSON');return v}catch{err(400,'データ形式が正しくありません。')}
+}
 function pass(v){if(typeof v!=='string'||v.length<1||v.length>128)err(400,'パスワード形式を確認してください。');return v}
 const COMMON_PASSWORDS=new Set(['password12345678','123456789012345','1234567890123456','qwertyuiopasdfgh','abcdefghijklmnop','letmeinletmein123','adminadminadmin','iloveyouiloveyou']);
 function newPass(v){pass(v);if(Array.from(v).length<15)err(400,'15文字以上のパスワードを設定してください。');if(COMMON_PASSWORDS.has(v.toLowerCase())||/^(.)\1+$/u.test(v))err(400,'推測されにくいパスワードを設定してください。');return v}
@@ -102,7 +113,7 @@ function validContainer(buf,mime){const b=new Uint8Array(buf),d=new DataView(buf
  if(mime==='image/gif')return b.length>=14&&/^GIF8[79]a$/.test(ascii(0,6))&&b[b.length-1]===59;
  return false;
 }
-async function upload(req,env,url){await authorized(req,env,true);const mime=req.headers.get('Content-Type')?.split(';')[0];if(!['image/jpeg','image/png','image/webp','image/gif'].includes(mime))err(415,'画像形式が対応していません。');const limit=8*1024*1024;if(Number(req.headers.get('Content-Length')||0)>limit)err(413,'画像は8MB以下にしてください。');const buf=await req.arrayBuffer();if(buf.byteLength>limit)err(413,'画像は8MB以下にしてください。');if(!validContainer(buf,mime))err(400,'画像データが破損しているか形式が正しくありません。');const dims=dimensions(buf,mime);if(!dims||dims.some(n=>!n||n>20000)||dims[0]*dims[1]>50000000)err(400,'画像の形式・解像度を確認してください。');if(url.searchParams.get('a4')==='1'&&Math.abs(dims[0]/dims[1]/(210/297)-1)>.01)err(400,'一覧画像はA4縦比率で登録してください。');const id=crypto.randomUUID();await env.BUCKET.put(id,buf,{httpMetadata:{contentType:mime}});try{await env.DB.prepare('INSERT INTO assets(id,mime,width,height,created_at) VALUES(?,?,?,?,?)').bind(id,mime,dims[0],dims[1],now()).run()}catch(e){await env.BUCKET.delete(id);throw e}return json(req,{asset:id})}
+async function upload(req,env,url){await authorized(req,env,true);const mime=req.headers.get('Content-Type')?.split(';')[0];if(!['image/jpeg','image/png','image/webp','image/gif'].includes(mime))err(415,'画像形式が対応していません。');const limit=8*1024*1024;const buf=await boundedBody(req,limit,'画像は8MB以下にしてください。');if(!validContainer(buf,mime))err(400,'画像データが破損しているか形式が正しくありません。');const dims=dimensions(buf,mime);if(!dims||dims.some(n=>!n||n>20000)||dims[0]*dims[1]>50000000)err(400,'画像の形式・解像度を確認してください。');if(url.searchParams.get('a4')==='1'&&Math.abs(dims[0]/dims[1]/(210/297)-1)>.01)err(400,'一覧画像はA4縦比率で登録してください。');const id=crypto.randomUUID();await env.BUCKET.put(id,buf,{httpMetadata:{contentType:mime}});try{await env.DB.prepare('INSERT INTO assets(id,mime,width,height,created_at) VALUES(?,?,?,?,?)').bind(id,mime,dims[0],dims[1],now()).run()}catch(e){await env.BUCKET.delete(id);throw e}return json(req,{asset:id})}
 async function asset(req,env,id){const {data}=await authorized(req,env);if(!uuid(id))err(404,'画像が見つかりません。');if(data.role!=='admin'){const {works}=await catalog(env,true);if(!works.some(w=>w.status==='published'&&imageIDs(w).includes(id)))err(404,'画像が見つかりません。')}const obj=await env.BUCKET.get(id);if(!obj)err(404,'画像が見つかりません。');return new Response(obj.body,{headers:{...headers(req),'Content-Type':obj.httpMetadata?.contentType||'application/octet-stream','Content-Security-Policy':"default-src 'none'; sandbox"}})}
 
 
