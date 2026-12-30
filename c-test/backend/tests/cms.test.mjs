@@ -7,10 +7,10 @@ import legacy from '../worker.js';
 import {createEditorPages} from '../pages-editor.mjs';
 import publicWorker from '../public-worker.mjs';
 const db=new DatabaseSync(':memory:');
-for(const f of ['0000_initial.sql','0001_sessions.sql','0002_mfa.sql','0003_security_notifications.sql','0004_editor_sessions.sql','0005_cms.sql','0006_cms_operations.sql'])db.exec(readFileSync(new URL('../'+f,import.meta.url),'utf8'));
+for(const f of ['0000_initial.sql','0001_sessions.sql','0002_mfa.sql','0003_security_notifications.sql','0004_editor_sessions.sql','0005_cms.sql','0006_cms_operations.sql','0007_work_publications.sql'])db.exec(readFileSync(new URL('../'+f,import.meta.url),'utf8'));
 function prepare(sql){let args=[];return{bind(...a){args=a;return this},async first(){return db.prepare(sql).get(...args)},async run(){return{meta:{changes:Number(db.prepare(sql).run(...args).changes)}}},async all(){return{results:db.prepare(sql).all(...args)}}}}
 const rand=()=>randomBytes(32).toString('base64url'),origin='https://editor.example.test',email='admin@example.test',password='fixture-password-only-1234';
-const env={EDITOR_ORIGIN:origin,EDITOR_ADMIN_EMAIL:email,PORTFOLIO_EDITOR_ENABLED:'1',BOOTSTRAP_PASSWORD:rand(),MFA_BOOTSTRAP_CODE:rand(),MFA_ENCRYPTION_KEY:rand(),PASSWORD_PEPPER:rand(),SESSION_SECRET:rand(),DB:{prepare,batch:async a=>Promise.all(a.map(x=>x.all()))},BUCKET:{get:async id=>id==='11111111-1111-1111-1111-111111111111'?{body:new Uint8Array([1,2,3]),httpMetadata:{contentType:'image/png'}}:null},ASSETS:{fetch:async()=>new Response('login shell')}};
+const env={EDITOR_ORIGIN:origin,EDITOR_ADMIN_EMAIL:email,PORTFOLIO_EDITOR_ENABLED:'1',BOOTSTRAP_PASSWORD:rand(),MFA_BOOTSTRAP_CODE:rand(),MFA_ENCRYPTION_KEY:rand(),PASSWORD_PEPPER:rand(),SESSION_SECRET:rand(),DB:{prepare,batch:async a=>Promise.all(a.map(x=>x.all()))},BUCKET:{get:async id=>['11111111-1111-1111-1111-111111111111','55555555-5555-5555-5555-555555555555','66666666-6666-6666-6666-666666666666'].includes(id)?{body:new Uint8Array([1,2,3]),httpMetadata:{contentType:'image/png'}}:null},ASSETS:{fetch:async()=>new Response('login shell')}};
 const worker=createEditorWorker(),pages=createEditorPages();
 let n=0;
 async function call(label,path,status,{method='POST',token,body={},headers={},handler=worker,requestOrigin=origin,host=origin,config=env}={}){
@@ -66,7 +66,7 @@ const contact={id:'contact',slug:'contact',title:'CONTACT',fields:{intro:'Hello'
 r=await put('publish CONTACT',200,{revision:11,action:'publish-page',page:contact});assert.equal(r.published.pages.find(x=>x.id==='contact').fields.email,'contact@example.test');
 const bad=await publicWorker.fetch(new Request(publicOrigin+'/api/cms',{method:'PUT',body:'{}'}),publicEnv);assert.equal(bad.status,405);n++;
 await call('existing works catalog still works','/api/catalog',200,{method:'GET',token:admin});
-await call('existing works save still works','/api/catalog',200,{method:'PUT',token:admin,body:{revision:0,works:[{id:'work',title:'Work',tags:['graphic'],status:'published',thumb:{art:'a',paper:'#fffFFF'},blocks:[]}]}});
+await call('existing works save still works','/api/catalog',200,{method:'PUT',token:admin,body:{revision:0,action:'publish',work:{id:'work',title:'Work',tags:['graphic'],status:'published',thumb:{art:'a',paper:'#fffFFF'},blocks:[]}}});
 assert.equal((await (await readPublic('/api/catalog')).json()).works.length,1);
 const getOps=(label,path,status=200,token=admin)=>call(label,path,status,{method:'GET',token});
 const putOps=(label,path,status,body,token=admin)=>call(label,path,status,{method:'PUT',token,body});
@@ -100,4 +100,35 @@ async function cmsChangeFixture(rev){const {cmsChange}=await import('../cms.mjs'
 assert.equal(db.prepare('SELECT COUNT(*) n FROM cms_history').get().n,30);
 assert.equal(db.prepare('SELECT MIN(revision) n FROM cms_history').get().n,17);
 n+=2;console.log('PASS bounded history and published isolation');
+
+// Verify additive migration of a pre-existing catalog without losing ordering or private content.
+const migrationDb=new DatabaseSync(':memory:');
+migrationDb.exec(readFileSync(new URL('../0000_initial.sql',import.meta.url),'utf8'));
+const original=[{id:'old1',status:'published',title:'Old public'},{id:'old2',status:'draft',title:'In progress'},{id:'__site_pages_settings_v3__',status:'published',title:'Legacy page settings'},{id:'old3',status:'published',title:'Third'}];
+migrationDb.prepare('INSERT INTO catalog VALUES(1,7,?)').run(JSON.stringify(original));
+migrationDb.exec(readFileSync(new URL('../0007_work_publications.sql',import.meta.url),'utf8'));
+const migrated=migrationDb.prepare('SELECT * FROM catalog').get();assert.deepEqual(JSON.parse(migrated.payload),original);assert.deepEqual(JSON.parse(migrated.published_payload),original.filter(w=>w.status==='published'));assert.equal(migrated.publication_revision,7);migrationDb.close();n++;console.log('PASS legacy publication migration, order, settings and drafts preserved');
+const oldAsset='55555555-5555-5555-5555-555555555555',newAsset='66666666-6666-6666-6666-666666666666';
+for(const x of [oldAsset,newAsset])db.prepare('INSERT INTO assets(id,mime,width,height,created_at) VALUES(?,?,?,?,?)').run(x,'image/png',210,297,0);
+const work={id:'work',title:'Original public',tags:['graphic'],status:'published',thumb:{asset:oldAsset},blocks:[]};
+const putWork=(label,status,body,token=admin)=>call(label,'/api/catalog',status,{method:'PUT',token,body});
+const readWorks=async()=>await (await readPublic('/api/catalog')).json();
+let wr=await putWork('publish original work',200,{revision:1,action:'publish',work});assert.equal(wr.publishedWorks[0].title,'Original public');
+let publicBefore=await readWorks();await readPublic('/api/assets/'+oldAsset,200);
+const draftWork={...work,title:'Private change',thumb:{asset:newAsset},status:'published'};
+wr=await putWork('save draft of public work',200,{revision:2,action:'save',work:draftWork});assert.equal(wr.works[0].status,'draft');assert.equal(wr.works[0].title,'Private change');assert.deepEqual(await readWorks(),publicBefore);
+await readPublic('/api/assets/'+newAsset,404);await readPublic('/api/assets/'+oldAsset,200);
+const allMedia=await getOps('published-only asset remains used','/api/media');assert(allMedia.items.find(a=>a.id===oldAsset)?.used);
+await putWork('stale publish blocked',409,{revision:2,action:'publish',work:draftWork});
+await putWork('old bulk overwrite rejected',400,{revision:3,works:[]});
+await putWork('pending publisher rejected',401,{revision:3,action:'publish',work:draftWork},setup.pending);
+await putWork('delete public work blocked',409,{revision:3,action:'delete',id:'work'});
+const another={...work,id:'another',title:'Imported draft',thumb:{art:'a',paper:'#ffffff'}};
+wr=await putWork('import adds drafts only',200,{revision:3,action:'import',works:[another]});assert.equal(wr.works[0].status,'draft');assert.deepEqual(await readWorks(),publicBefore);
+wr=await putWork('reorder never publishes pending content',200,{revision:4,action:'reorder',ids:['work','another']});assert.deepEqual(await readWorks(),publicBefore);
+wr=await putWork('restore public version as draft',200,{revision:5,action:'revert',id:'work'});assert.equal(wr.works[0].title,'Original public');assert.deepEqual(await readWorks(),publicBefore);
+wr=await putWork('explicitly publish changed work',200,{revision:6,action:'publish',work:draftWork});assert.equal((await readWorks()).works[0].title,'Private change');await readPublic('/api/assets/'+oldAsset,404);await readPublic('/api/assets/'+newAsset,200);
+wr=await putWork('unpublish preserves draft',200,{revision:7,action:'unpublish',id:'work'});assert.equal(wr.works.find(w=>w.id==='work').title,'Private change');assert.equal((await readWorks()).works.length,0);await readPublic('/api/assets/'+newAsset,404);
+wr=await putWork('delete only unpublished work',200,{revision:8,action:'delete',id:'work'});assert(!wr.works.some(w=>w.id==='work'));assert.equal((await readWorks()).works.length,0);
+await putWork('reserved settings protected',400,{revision:9,action:'save',work:{...work,id:'__site_pages_settings_v3__'}});
 console.log('RESULT '+n+' CMS and isolation checks passed');
