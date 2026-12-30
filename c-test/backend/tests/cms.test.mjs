@@ -131,4 +131,14 @@ wr=await putWork('explicitly publish changed work',200,{revision:6,action:'publi
 wr=await putWork('unpublish preserves draft',200,{revision:7,action:'unpublish',id:'work'});assert.equal(wr.works.find(w=>w.id==='work').title,'Private change');assert.equal((await readWorks()).works.length,0);await readPublic('/api/assets/'+newAsset,404);
 wr=await putWork('delete only unpublished work',200,{revision:8,action:'delete',id:'work'});assert(!wr.works.some(w=>w.id==='work'));assert.equal((await readWorks()).works.length,0);
 await putWork('reserved settings protected',400,{revision:9,action:'save',work:{...work,id:'__site_pages_settings_v3__'}});
+// Reordering and publishing one work must not accidentally publish other work drafts.
+wr=await putWork('publish first remaining work',200,{revision:9,action:'publish',work:another});
+const second={...another,id:'second',title:'Second public'};
+wr=await putWork('publish second work',200,{revision:10,action:'publish',work:second});
+wr=await putWork('edit second privately',200,{revision:11,action:'save',work:{...second,title:'Second private'}});
+const beforeOrder=await readWorks();assert.equal(beforeOrder.works.find(w=>w.id==='second').title,'Second public');
+wr=await putWork('explicit public order update',200,{revision:12,action:'reorder',ids:['another','second']});
+const afterOrder=await readWorks();assert.deepEqual(afterOrder.works.map(w=>w.id),['another','second']);assert.equal(afterOrder.works[1].title,'Second public');
+wr=await putWork('publish only selected work',200,{revision:13,action:'publish',work:{...another,title:'First update'}});
+const isolated=await readWorks();assert.equal(isolated.works[0].title,'First update');assert.equal(isolated.works[1].title,'Second public');
 console.log('RESULT '+n+' CMS and isolation checks passed');
