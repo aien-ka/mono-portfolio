@@ -1,0 +1,20 @@
+name: Editor auth v4 isolation
+on:
+  push:
+    branches: [security/editor-auth-v4]
+permissions:
+  contents: read
+jobs:
+  editor-auth:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --prefix c-test/backend --ignore-scripts
+      - run: node c-test/backend/tests/editor-auth.test.mjs
+      - run: node c-test/backend/tests/editor-passkey.test.mjs
+      - run: node c-test/build-split.mjs editor
+      - run: node --check c-test/dist/editor/app.js
