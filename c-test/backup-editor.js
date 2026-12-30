@@ -51,7 +51,7 @@ async function backupRestore(){
  if(!backupInfo||!backupFile)return;
  const kind=document.getElementById('backup-version').value;
  if(!confirm('選択した版を下書きへ復元します。同じIDの下書きと画像管理情報は置き換わります。現在の公開版は変更しません。よろしいですか？'))return;
- const current=await apiJSON('/backup'),map=new Map(),media=[];
+ const [catalog,site]=await Promise.all([apiJSON('/catalog'),apiJSON('/cms')]),current={workRevision:catalog.revision,cmsRevision:site.revision},map=new Map(),media=[];
  const m=backupInfo;
  for(const [i,a] of m.assets.entries()){
   backupStatus('画像を復元中 '+(i+1)+' / '+m.assets.length);
