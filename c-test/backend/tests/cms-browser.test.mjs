@@ -7,7 +7,7 @@ import {createEditorPages} from '../pages-editor.mjs';
 import publicPages from '../pages-public.mjs';
 const origin='https://editor.example.test',email='admin@example.test',password='fixture-password-only-1234';
 const mode=process.argv[2]||'chromium',db=new DatabaseSync(':memory:');
-for(const f of ['0000_initial.sql','0001_sessions.sql','0002_mfa.sql','0003_security_notifications.sql','0004_editor_sessions.sql','0005_cms.sql','0006_cms_operations.sql'])db.exec(readFileSync(new URL('../'+f,import.meta.url),'utf8'));
+for(const f of ['0000_initial.sql','0001_sessions.sql','0002_mfa.sql','0003_security_notifications.sql','0004_editor_sessions.sql','0005_cms.sql','0006_cms_operations.sql','0007_work_publications.sql'])db.exec(readFileSync(new URL('../'+f,import.meta.url),'utf8'));
 function prepare(sql){let args=[];return{bind(...a){args=a;return this},async first(){return db.prepare(sql).get(...args)},async run(){return{meta:{changes:Number(db.prepare(sql).run(...args).changes)}}},async all(){return{results:db.prepare(sql).all(...args)}}}}
 const dir=new URL('../../dist/editor/',import.meta.url),files={'/':'index.html','/index.html':'index.html','/app.js':'app.js','/style.css':'style.css','/vendor/qrcode.js':'vendor/qrcode.js','/assets/artwork.webp':'assets/artwork.webp','/assets/archive-artwork.webp':'assets/archive-artwork.webp'};
 const rand=()=>randomBytes(32).toString('base64url'),env={EDITOR_ORIGIN:origin,EDITOR_ADMIN_EMAIL:email,PORTFOLIO_EDITOR_ENABLED:'1',BOOTSTRAP_PASSWORD:rand(),MFA_BOOTSTRAP_CODE:rand(),MFA_ENCRYPTION_KEY:rand(),PASSWORD_PEPPER:rand(),SESSION_SECRET:rand(),PASSKEY_ENABLED:'1',DB:{prepare,batch:async a=>Promise.all(a.map(x=>x.all()))},BUCKET:{get:async()=>null},ASSETS:{fetch:async req=>{const name=files[new URL(req.url).pathname];if(!name)return new Response(null,{status:404});let data=readFileSync(new URL(name,dir));if(name==='index.html')data=Buffer.from(data.toString().replace(/<link[^>]*(?:fonts.googleapis.com|fonts.gstatic.com)[^>]*>/g,''));return new Response(data,{headers:{'Content-Type':name.endsWith('.js')?'application/javascript':name.endsWith('.css')?'text/css':name.endsWith('.webp')?'image/webp':'text/html; charset=utf-8'}})}}};
@@ -55,6 +55,17 @@ await click('[data-action="cms-media"]');await heading('メディア管理');awa
 await click('[data-action="cms-pages"]');await page.getByRole('button',{name:/NEWS/}).click();await page.locator('#cms-add-type').selectOption('image');await click('[data-cms-action="add-block"]');await click('[data-cms-action="pick-image"]');await click('[data-ops="pick"]');assert.equal(await page.locator('[data-cms-block="2"][data-key="alt"]').inputValue(),'Poster');await click('[data-cms-action="save"]');await heading('ページ管理');
 await click('[data-action="cms-media"]');await heading('メディア管理');for(const width of [320,375,390,440]){await page.setViewportSize({width,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'media width '+width)}
 await click('[data-action="cms-works"]');await heading('作品管理');await click('[data-action="new"]');await heading('作品を追加');await click('[data-action="cms-work-media"]');await click('[data-ops="pick"]');await page.locator('.image-tap[aria-pressed="true"]').waitFor();assert.equal(await page.locator('.image-tap img').getAttribute('data-asset'),asset);
+
+await page.locator('[data-field="title"]').fill('Public poster');await page.locator('[data-choice="graphic"]').check();await click('[data-action="publish"]');await heading('作品管理');
+const publicCatalog=()=>viewer.evaluate(async()=>await (await fetch('/api/catalog')).json());
+assert.equal((await publicCatalog()).works[0].title,'Public poster');
+await page.getByRole('button',{name:/Public poster/}).click();await heading('作品を編集');
+await page.locator('[data-field="title"]').fill('Edited poster draft');await click('[data-action="save-draft"]');await heading('作品管理');await page.getByText('公開中・変更未反映',{exact:true}).waitFor();
+assert.equal((await publicCatalog()).works[0].title,'Public poster');
+await page.getByRole('button',{name:/Edited poster draft/}).click();await click('[data-action="work-preview-live"]');await page.getByText('Public poster',{exact:true}).waitFor();await page.locator('dialog .close').click();
+await click('[data-action="publish"]');await heading('作品管理');assert.equal((await publicCatalog()).works[0].title,'Edited poster draft');
+await page.getByRole('button',{name:/Edited poster draft/}).click();await page.getByText('公開状態・削除',{exact:true}).click();page.once('dialog',d=>d.accept());await click('[data-action="work-unpublish"]');await heading('作品管理');assert.equal((await publicCatalog()).works.length,0);await page.getByRole('button',{name:/Edited poster draft/}).waitFor();
+console.log('PASS '+mode+' work draft isolation, published preview, explicit publication and unpublish');
 console.log('PASS '+mode+' recovery, history and media picker on pages and works');
 console.log('PASS '+mode+' CMS pages, fixed content, block edit/reorder, preview, private draft, publish, menu and browsing');
 }finally{await browser.close()}
