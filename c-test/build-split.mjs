@@ -35,18 +35,31 @@ function compilePublic(){
 function compileEditor(){
  let a=replaceOne(source,'const API="https://works-portfolio-auth-20261229.lastlatte256.chatgpt.site"+\'/api\';',"const API=location.origin+'/api';");
  a=replaceOne(a,"works-portfolio-shared-session-v1","works-portfolio-editor-session-v1");
- a=replaceOne(a,"isAdmin?'管理者ログイン':'テストサイト'","isAdmin?'管理者ログイン':'編集サイト'");
- a=replaceOne(a,"閲覧にはパスワードが必要です。","作品編集用のパスワードを入力してください。");
  a=replaceOne(a,"const headers={};if(auth","const headers={'X-Requested-With':'XMLHttpRequest'};if(auth");
  a=replaceOne(a,"headers:{Authorization:'Bearer '+token},cache:'no-store'","headers:{Authorization:'Bearer '+token,'X-Requested-With':'XMLHttpRequest'},cache:'no-store',credentials:'same-origin',redirect:'error'");
  a=replaceOne(a,"cache:'no-store'})}catch{throw Error('認証サーバーに接続できません。時間をおいて再試行してください。')","cache:'no-store',credentials:'same-origin',redirect:'error'})}catch{throw Error('編集サイトの認証または通信を確認してください。未保存の変更がある場合は、画面を閉じずに再試行してください。')");
- return a;
+ const gateStart=a.indexOf("function gate(mode='login')"),gateEnd=a.indexOf("let workSort=null;",gateStart);
+ if(gateStart<0||gateEnd<0)throw Error('Editor gate source changed');
+ a=a.slice(0,gateStart)+"function gate(mode='login'){\n view='gate';viewerToken='';adminToken='';admin=false;clearAssets();\n const setup=mode==='setup';\n mfaShell(setup?'管理者の初回設定':'管理者ログイン','<p>'+(setup?'管理者用の登録情報を入力してください。':'パスキーまたは認証アプリでログインしてください。')+'</p><form class=\"form\" id=\"auth-form\">'+(!setup?'<button class=\"primary\" type=\"button\" data-action=\"passkey-login\">パスキーでログイン</button>':'')+'<label class=\"field\">メールアドレス<input name=\"email\" type=\"email\" autocomplete=\"username\" required></label><label class=\"field\">パスワード<input name=\"password\" type=\"password\" autocomplete=\"'+(setup?'new-password':'current-password')+'\" required maxlength=\"128\"></label>'+(setup?'<label class=\"field\">パスワード（確認）<input name=\"confirmPassword\" type=\"password\" autocomplete=\"new-password\" required maxlength=\"128\"></label><label class=\"field\">初回セットアップコード<input name=\"activationCode\" type=\"password\" autocomplete=\"off\" required maxlength=\"128\"></label>':'')+'<span class=\"form-error\" id=\"auth-error\" role=\"alert\"></span><button class=\"secondary\" type=\"submit\">'+(setup?'初回設定を開始':'認証アプリでログイン')+'</button><button class=\"secondary\" type=\"button\" id=\"auth-mode\">'+(setup?'ログインに戻る':'初回設定')+'</button></form>');\n $('#auth-mode').onclick=()=>gate(setup?'login':'setup');\n const form=$('#auth-form');form.onsubmit=async e=>{e.preventDefault();const btn=form.querySelector('[type=submit]'),err=$('#auth-error'),fd=new FormData(form);btn.disabled=true;err.textContent='';try{\n const password=String(fd.get('password')||'');if(setup)checkNew(password,String(fd.get('confirmPassword')||''));\n const r=await apiJSON(setup?'/editor/setup':'/editor/login',{method:'POST',auth:false,data:{email:String(fd.get('email')||''),password,activationCode:setup?String(fd.get('activationCode')||''):undefined}});\n if(!r.pending||!r.challenge)throw Error('認証を開始できませんでした。');viewerToken=r.pending;mfaView(r);\n }catch(ex){err.textContent=ex.message||'認証に失敗しました。'}finally{btn.disabled=false}};\n}\n"+a.slice(gateEnd);
+ a=replaceOne(a,"let viewerToken=sessionStorage.getItem(SESSION)||'',adminToken='',bootstrapPassword='';","let viewerToken='',adminToken='',bootstrapPassword='';");
+ a=replaceOne(a,"sessionStorage.removeItem(SESSION);","");
+ a=replaceOne(a,"sessionStorage.setItem(SESSION,token)","");
+ a=replaceOne(a,"if(r.viewerToken)storeViewer(r.viewerToken);adminToken=r.token;","viewerToken='';adminToken=r.token;");
+ a=replaceOne(a,"if(r.viewerToken)storeViewer(r.viewerToken);if(!Array.isArray","viewerToken='';if(!Array.isArray");
+ a=replaceOne(a,"const id=el.dataset.asset;if(!id||el.dataset.loading||!viewerToken)","const id=el.dataset.asset;if(!id||el.dataset.loading||!adminToken)");
+ a=replaceOne(a,"const base='/passkey/'+(register?'register':'login'),r=await apiJSON(base+'/options',{method:'POST',data:{}});","const base='/passkey/'+(register?'register':'login'),r=await apiJSON(register?base+'/options':'/editor/passkey/start',{method:'POST',auth:register,data:{}});if(!register){viewerToken=r.pending;if(!viewerToken)throw Error('認証を開始できませんでした。')}");
+ a=replaceOne(a,"<button class=\"secondary\" data-action=\"change\">閲覧パスワード変更</button>","");
+ a=replaceOne(a,"<button class=\"secondary\" data-action=\"back-home\">閉じる</button>","<button class=\"secondary\" data-action=\"logout\">ログアウト</button>");
+ a=replaceOne(a,"(async()=>{if(viewerToken){try{works=await dbRead();renderHome();return}catch(ex){clearLogin();gate();notify(ex.message);return}}gate()})();","gate();");
+ a=replaceOne(a,"const tokens=[...new Set([adminToken,viewerToken].filter(Boolean))]","const tokens=[adminToken].filter(Boolean)");
+ a=replaceOne(a,"const c=await apiJSON('/catalog');revision=c.revision;","const c=await apiJSON('/catalog');if(c.role!=='admin')throw Error('管理者権限が必要です。');revision=c.revision;");
+ return a.replaceAll('viewerToken','pendingToken');
 }
 await fs.mkdir(outRoot,{recursive:true});
 for(const name of role==='all'?['public','editor']:[role]){
  const dir=path.join(outRoot,name);await fs.mkdir(dir);await fs.mkdir(path.join(dir,'assets'));
  const output=name==='public'?compilePublic():compileEditor();
- const page=replaceOne(html,'app.js?v=p0-stage4','app.js?v=split-v1');
+ const page=replaceOne(html,'app.js?v=p0-stage4','app.js?v=editor-auth-v2');
  await fs.writeFile(path.join(dir,'index.html'),name==='public'?page.replace(/<script src="vendor\/qrcode\.js[^"]*" defer><\/script>\n/,''):page);
  await fs.writeFile(path.join(dir,'app.js'),output);
  await fs.writeFile(path.join(dir,'style.css'),css.replaceAll("../c/artwork.webp","assets/artwork.webp").replaceAll("../c/archive-artwork.webp","assets/archive-artwork.webp"));
