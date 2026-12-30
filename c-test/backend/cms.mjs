@@ -24,7 +24,7 @@ function block(b){
  }
 }
 export const SITE_DEFAULTS={siteName:'YUKI OYAMA',title:'WORKS — Portfolio',description:'',shareImage:'',shareAlt:'',copyright:'© YUKI OYAMA',indexable:false};
-async function normalizeSettings(v,db){
+export async function normalizeSettings(v,db){
  if(!v||typeof v!=='object'||typeof v.indexable!=='boolean')invalid();
  const settings={siteName:string(v.siteName,80,true).trim(),title:string(v.title,120,true).trim(),description:string(v.description,320).trim(),shareImage:string(v.shareImage,36),shareAlt:string(v.shareAlt,200).trim(),copyright:string(v.copyright,120).trim(),indexable:v.indexable};
  if(settings.shareImage){
@@ -35,7 +35,7 @@ async function normalizeSettings(v,db){
  return settings;
 }
 function normalizePageSEO(v){if(!v||typeof v!=='object')invalid();return {title:string(v.title||'',120).trim(),description:string(v.description||'',320).trim()}}
-async function normalizePage(page,db){
+export async function normalizePage(page,db){
  if(!page||!isId(page.id))invalid();
  const id=page.id,system=SYSTEM.has(id),slug=string(page.slug,64,true).trim();
  if(!SLUG.test(slug)||(system?slug!==id:RESERVED.has(slug)))invalid();
@@ -52,7 +52,7 @@ async function normalizePage(page,db){
  }
  return {id,slug,title,blocks,fields,trashed:false,...(page.seo===undefined?{}:{seo:normalizePageSEO(page.seo)})};
 }
-function normalizeMenu(items,allowed){
+export function normalizeMenu(items,allowed){
  if(!Array.isArray(items)||items.length>30)invalid();
  const result=items.map(item=>{
   if(!item||typeof item!=='object')invalid();
@@ -81,7 +81,7 @@ export async function cmsPublic(db){
  return row?parse(row.published_json):empty();
 }
 export const cmsUsesAsset=(data,id)=>data.settings?.shareImage===id||data.pages.some(p=>p.blocks.some(b=>b.type==='image'&&b.asset===id));
-const validTargets=pages=>new Set(['home','about','contact',...pages.filter(p=>!p.trashed).map(p=>p.id)]);
+export const validTargets=pages=>new Set(['home','about','contact',...pages.filter(p=>!p.trashed).map(p=>p.id)]);
 const upsert=(pages,p)=>pages.some(x=>x.id===p.id)?pages.map(x=>x.id===p.id?p:x):[...pages,p];
 const linkUsed=(menu,id)=>Array.isArray(menu)&&menu.some(m=>m.type==='page'&&m.target===id);
 export async function cmsChange(db,v){
