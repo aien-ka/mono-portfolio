@@ -23,6 +23,18 @@ function block(b){
  default:invalid();
  }
 }
+export const SITE_DEFAULTS={siteName:'YUKI OYAMA',title:'WORKS — Portfolio',description:'',shareImage:'',shareAlt:'',copyright:'© YUKI OYAMA',indexable:false};
+async function normalizeSettings(v,db){
+ if(!v||typeof v!=='object'||typeof v.indexable!=='boolean')invalid();
+ const settings={siteName:string(v.siteName,80,true).trim(),title:string(v.title,120,true).trim(),description:string(v.description,320).trim(),shareImage:string(v.shareImage,36),shareAlt:string(v.shareAlt,200).trim(),copyright:string(v.copyright,120).trim(),indexable:v.indexable};
+ if(settings.shareImage){
+  if(!UUID.test(settings.shareImage))invalid();
+  const a=await db.prepare('SELECT id,mime FROM assets WHERE id=?').bind(settings.shareImage).first();
+  if(!a||!['image/jpeg','image/png','image/webp','image/gif'].includes(a.mime))fail(400,'登録済みの共有画像を選択してください。');
+ }
+ return settings;
+}
+function normalizePageSEO(v){if(!v||typeof v!=='object')invalid();return {title:string(v.title||'',120).trim(),description:string(v.description||'',320).trim()}}
 async function normalizePage(page,db){
  if(!page||!isId(page.id))invalid();
  const id=page.id,system=SYSTEM.has(id),slug=string(page.slug,64,true).trim();
@@ -38,7 +50,7 @@ async function normalizePage(page,db){
   const email=string(page.fields?.email,254,true).trim();if(!/^[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(email))invalid();
   fields={intro:string(page.fields?.intro,4000),email,instagram:page.fields?.instagram?url(page.fields.instagram):''};
  }
- return {id,slug,title,blocks,fields,trashed:false};
+ return {id,slug,title,blocks,fields,trashed:false,...(page.seo===undefined?{}:{seo:normalizePageSEO(page.seo)})};
 }
 function normalizeMenu(items,allowed){
  if(!Array.isArray(items)||items.length>30)invalid();
@@ -68,7 +80,7 @@ export async function cmsPublic(db){
  const row=await session.prepare('SELECT published_json FROM cms_state WHERE id=1').first();
  return row?parse(row.published_json):empty();
 }
-export const cmsUsesAsset=(data,id)=>data.pages.some(p=>p.blocks.some(b=>b.type==='image'&&b.asset===id));
+export const cmsUsesAsset=(data,id)=>data.settings?.shareImage===id||data.pages.some(p=>p.blocks.some(b=>b.type==='image'&&b.asset===id));
 const validTargets=pages=>new Set(['home','about','contact',...pages.filter(p=>!p.trashed).map(p=>p.id)]);
 const upsert=(pages,p)=>pages.some(x=>x.id===p.id)?pages.map(x=>x.id===p.id?p:x):[...pages,p];
 const linkUsed=(menu,id)=>Array.isArray(menu)&&menu.some(m=>m.type==='page'&&m.target===id);
@@ -77,9 +89,9 @@ export async function cmsChange(db,v){
  const current=await cmsState(db);
  if(current.revision!==v.revision)fail(409,'他の端末で変更されました。入力内容をコピーしてから一覧を再読み込みしてください。');
  const draft=current.draft,pub=current.published,original=v.action;let action=original;
- if(action==='restore-page-version'||action==='restore-menu-version'){
+ if(action==='restore-page-version'||action==='restore-menu-version'||action==='restore-settings-version'){
   if(!Number.isInteger(v.version)||v.version<1)invalid();const row=await db.prepare('SELECT draft_json FROM cms_history WHERE revision=?').bind(v.version).first();if(!row)fail(404,'履歴がありません。');const old=parse(row.draft_json);
-  if(action==='restore-page-version'){if(!isId(v.id))invalid();const p=old.pages.find(x=>x.id===v.id&&!x.trashed);if(!p)fail(404,'ページ履歴がありません。');v={...v,page:p};action='save-page'}else{v={...v,menu:old.menu};action='save-menu'}
+  if(action==='restore-page-version'){if(!isId(v.id))invalid();const p=old.pages.find(x=>x.id===v.id&&!x.trashed);if(!p)fail(404,'ページ履歴がありません。');v={...v,page:p};action='save-page'}else if(action==='restore-menu-version'){v={...v,menu:old.menu};action='save-menu'}else{if(!old.settings)fail(404,'設定履歴がありません。');v={...v,settings:old.settings};action='save-settings'}
  }
  if(action==='save-page'||action==='publish-page'){
   const page=await normalizePage(v.page,db);
@@ -99,6 +111,8 @@ export async function cmsChange(db,v){
    if(pub.pages.some(x=>x.id===p.id)||linkUsed(draft.menu,p.id)||linkUsed(pub.menu,p.id))fail(409,'ページを非公開にし、メニューからリンクを外してください。');
    p.trashed=true;
   }
+ }else if(action==='save-settings'||action==='publish-settings'){
+  draft.settings=await normalizeSettings(v.settings,db);if(action==='publish-settings')pub.settings=draft.settings;
  }else if(action==='save-menu'||action==='publish-menu'){
   draft.menu=normalizeMenu(v.menu,validTargets(draft.pages));
   if(action==='publish-menu')pub.menu=normalizeMenu(v.menu,validTargets(pub.pages));
