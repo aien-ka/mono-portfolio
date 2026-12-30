@@ -1,0 +1,48 @@
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
+import {randomBytes,createHmac} from 'node:crypto';
+import {chromium,webkit} from 'playwright';
+import {createEditorPages} from '../pages-editor.mjs';
+import publicPages from '../pages-public.mjs';
+const origin='https://editor.example.test',email='admin@example.test',password='fixture-password-only-1234';
+const mode=process.argv[2]||'chromium',db=new DatabaseSync(':memory:');
+for(const f of ['0000_initial.sql','0001_sessions.sql','0002_mfa.sql','0003_security_notifications.sql','0004_editor_sessions.sql','0005_cms.sql'])db.exec(readFileSync(new URL('../'+f,import.meta.url),'utf8'));
+function prepare(sql){let args=[];return{bind(...a){args=a;return this},async first(){return db.prepare(sql).get(...args)},async run(){return{meta:{changes:Number(db.prepare(sql).run(...args).changes)}}},async all(){return{results:db.prepare(sql).all(...args)}}}}
+const dir=new URL('../../dist/editor/',import.meta.url),files={'/':'index.html','/index.html':'index.html','/app.js':'app.js','/style.css':'style.css','/vendor/qrcode.js':'vendor/qrcode.js','/assets/artwork.webp':'assets/artwork.webp','/assets/archive-artwork.webp':'assets/archive-artwork.webp'};
+const rand=()=>randomBytes(32).toString('base64url'),env={EDITOR_ORIGIN:origin,EDITOR_ADMIN_EMAIL:email,PORTFOLIO_EDITOR_ENABLED:'1',BOOTSTRAP_PASSWORD:rand(),MFA_BOOTSTRAP_CODE:rand(),MFA_ENCRYPTION_KEY:rand(),PASSWORD_PEPPER:rand(),SESSION_SECRET:rand(),PASSKEY_ENABLED:'1',DB:{prepare,batch:async a=>Promise.all(a.map(x=>x.all()))},BUCKET:{get:async()=>null},ASSETS:{fetch:async req=>{const name=files[new URL(req.url).pathname];if(!name)return new Response(null,{status:404});let data=readFileSync(new URL(name,dir));if(name==='index.html')data=Buffer.from(data.toString().replace(/<link[^>]*(?:fonts.googleapis.com|fonts.gstatic.com)[^>]*>/g,''));return new Response(data,{headers:{'Content-Type':name.endsWith('.js')?'application/javascript':name.endsWith('.css')?'text/css':name.endsWith('.webp')?'image/webp':'text/html; charset=utf-8'}})}}};
+const browser=await (mode==='chromium'?chromium:webkit).launch();
+try{
+const ctx=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true}),page=await ctx.newPage(),app=createEditorPages();page.setDefaultTimeout(12000);
+await page.route('**/*',async route=>{const req=route.request();if(new URL(req.url()).origin!==origin)return route.abort();const method=req.method(),headers=await req.allHeaders();const response=await app.fetch(new Request(req.url(),{method,headers,body:['GET','HEAD'].includes(method)?undefined:req.postDataBuffer()||undefined}),env);await route.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:Buffer.from(await response.arrayBuffer())})});
+if(mode==='chromium'){const cdp=await ctx.newCDPSession(page);await cdp.send('WebAuthn.enable');await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}})}
+const heading=async name=>page.getByRole('heading',{name,exact:true}).waitFor(),click=async sel=>page.locator(sel).click(),fill=async(name,v)=>page.locator('input[name="'+name+'"]').fill(v),submit=async sel=>click(sel+' [type=submit]');
+function otp(key){let v=0,b=0,out=[];for(const c of key){v=(v<<5)|'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c);b+=5;if(b>=8){out.push(v>>>(b-8)&255);b-=8}}const buf=Buffer.alloc(8);buf.writeBigUInt64BE(BigInt(Math.floor(Date.now()/30000)));const h=createHmac('sha1',Buffer.from(out)).update(buf).digest();return String((h.readUInt32BE(h.at(-1)&15)&0x7fffffff)%1000000).padStart(6,'0')}
+async function enroll(){await heading('認証アプリ登録');await page.locator('#mfa-qr').waitFor({state:'visible'});const key=(await page.locator('.gate-inner code').textContent()).trim();await fill('code',otp(key));await submit('#mfa-form');await heading('リカバリーコード');const codes=(await page.locator('.gate-inner pre').textContent()).trim().split('\n');assert.equal(codes.length,8);await page.locator('#recovery-save input[type=checkbox]').check();await submit('#recovery-save');await heading('作品管理');return codes}
+await page.goto(origin);await heading('管理者ログイン');assert.equal(await page.locator('input[name="email"]').count(),1);
+for(const width of [320,375,390,440]){await page.setViewportSize({width,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'horizontal scroll '+width)}
+await click('#auth-mode');await heading('管理者の初回設定');await fill('email',email);await fill('password',password);await fill('confirmPassword',password);await fill('activationCode',env.BOOTSTRAP_PASSWORD);await submit('#auth-form');await heading('初回認証設定');await fill('code',env.MFA_BOOTSTRAP_CODE);await submit('#mfa-form');const codes=await enroll();
+
+const publicOrigin='https://public.example.test';
+const pubEnv={...env,PUBLIC_API_ORIGIN:publicOrigin,PUBLIC_FRONTEND_ORIGIN:publicOrigin,PORTFOLIO_PUBLIC_ENABLED:'1',ASSETS:{fetch:async req=>{const name=files[new URL(req.url).pathname];if(!name)return new Response(null,{status:404});let data=readFileSync(new URL('../../dist/public/'+name,import.meta.url));if(name==='index.html')data=Buffer.from(data.toString().replace(/<link[^>]*(?:fonts.googleapis.com|fonts.gstatic.com)[^>]*>/g,''));return new Response(data,{headers:{'Content-Type':name.endsWith('.js')?'application/javascript':name.endsWith('.css')?'text/css':name.endsWith('.webp')?'image/webp':'text/html; charset=utf-8'}})}}};
+const viewer=await browser.newPage({viewport:{width:390,height:844}});
+await viewer.route('**/*',async route=>{const req=route.request();if(new URL(req.url()).origin!==publicOrigin)return route.abort();const response=await publicPages.fetch(new Request(req.url(),{method:req.method(),headers:await req.allHeaders()}),pubEnv);await route.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:Buffer.from(await response.arrayBuffer())})});
+await click('[data-action="cms-pages"]');await heading('ページ管理');
+for(const width of [320,375,390,440]){await page.setViewportSize({width,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'page manager width '+width)}
+await click('[data-cms-action="edit"][data-id="about"]');await heading('ページを編集');assert.match(await page.locator('[data-cms-field="field:profile"]').inputValue(),/大山/);await click('[data-cms-action="back"]');await heading('ページ管理');
+await click('[data-cms-action="new"]');await heading('ページを追加');
+await page.locator('[data-cms-field="title"]').fill('NEWS');await page.locator('[data-cms-field="slug"]').fill('news');
+await page.locator('#cms-add-type').selectOption('text');await click('[data-cms-action="add-block"]');await page.locator('[data-cms-block="0"][data-key="text"]').fill('Only draft until published');
+await page.locator('#cms-add-type').selectOption('heading');await click('[data-cms-action="add-block"]');await page.locator('[data-cms-block="1"][data-key="text"]').fill('Heading');
+await click('[data-cms-action="up"][data-index="1"]');assert.equal(await page.locator('[data-cms-block="0"][data-key="text"]').inputValue(),'Heading');
+await click('[data-cms-action="preview"]');await heading('プレビュー');await page.getByText('Only draft until published',{exact:true}).waitFor();await click('[data-cms-action="preview-back"]');
+await click('[data-cms-action="save"]');await heading('ページ管理');await page.getByText('NEWS',{exact:true}).waitFor();
+await viewer.goto(publicOrigin+'/?page=news');await viewer.getByRole('heading',{name:'NOT FOUND'}).waitFor();assert.equal(await viewer.getByText('Only draft until published',{exact:true}).count(),0);
+await page.getByRole('button',{name:/NEWS/}).click();await heading('ページを編集');await click('[data-cms-action="publish"]');await heading('ページ管理');
+await viewer.reload();await viewer.getByRole('heading',{name:'NEWS',exact:true}).waitFor();await viewer.getByText('Only draft until published',{exact:true}).waitFor();
+await click('[data-action="cms-menu"]');await heading('メニュー管理');await click('[data-cms-action="menu-add"]');const idx=4;await page.locator('[data-cms-menu="'+idx+'"][data-key="label"]').fill('NEWS');const value=await page.locator('[data-cms-menu="'+idx+'"][data-key="target"] option').filter({hasText:'NEWS'}).getAttribute('value');await page.locator('[data-cms-menu="'+idx+'"][data-key="target"]').selectOption(value);await click('[data-cms-action="menu-publish"]');
+await page.getByText('公開しました',{exact:true}).waitFor();
+await viewer.goto(publicOrigin);await viewer.locator('#site-menu-button').click();await viewer.getByRole('button',{name:'NEWS',exact:true}).click();await viewer.getByRole('heading',{name:'NEWS',exact:true}).waitFor();
+await viewer.goBack();await viewer.locator('#site-menu-button').waitFor();assert.equal(await viewer.getByRole('heading',{name:'NEWS',exact:true}).count(),0);
+console.log('PASS '+mode+' CMS pages, fixed content, block edit/reorder, preview, private draft, publish, menu and browsing');
+}finally{await browser.close()}
