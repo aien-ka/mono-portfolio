@@ -6,6 +6,7 @@ import {createEditorWorker} from '../editor-worker.mjs';
 import legacy from '../worker.js';
 import {createEditorPages} from '../pages-editor.mjs';
 import publicWorker from '../public-worker.mjs';
+import publicPages from '../pages-public.mjs';
 const db=new DatabaseSync(':memory:');
 for(const f of ['0000_initial.sql','0001_sessions.sql','0002_mfa.sql','0003_security_notifications.sql','0004_editor_sessions.sql','0005_cms.sql','0006_cms_operations.sql','0007_work_publications.sql','0008_work_recovery.sql'])db.exec(readFileSync(new URL('../'+f,import.meta.url),'utf8'));
 function prepare(sql){let args=[];return{bind(...a){args=a;return this},async first(){return db.prepare(sql).get(...args)},async run(){return{meta:{changes:Number(db.prepare(sql).run(...args).changes)}}},async all(){return{results:db.prepare(sql).all(...args)}}}}
@@ -171,4 +172,39 @@ await putRecovery('matching version cleared',200,{action:'clear',slot:recoverySl
 await getOps('cleared work recovery inaccessible','/api/work-recovery?slot='+recoverySlot,404);
 assert.equal((await getOps('other slot preserved','/api/work-recovery?slot='+recoverySlot2)).payload.work.title,'Another tab');
 await putRecovery('other slot cleared',200,{action:'clear',slot:recoverySlot2,version:1});
+
+const marker='<!-- portfolio-public-head --><meta name="robots" content="noindex,nofollow"><title>WORKS — Portfolio</title>';
+const seoEnv={...publicEnv,PORTFOLIO_PUBLIC_ENABLED:'1',ASSETS:{fetch:async()=>new Response('<!doctype html><html><head>'+marker+'</head><body>Works</body></html>',{headers:{'Content-Type':'text/html; charset=utf-8'}})}};
+async function publicDoc(path,status=200,config=seoEnv,method='GET'){const res=await publicPages.fetch(new Request(publicOrigin+path,{method}),config);assert.equal(res.status,status,path);n++;console.log('PASS SEO '+path+' '+status);return {body:await res.text(),headers:res.headers}}
+let doc=await publicDoc('/');assert.match(doc.body,/<title>WORKS — Portfolio<\/title>/);assert.equal(doc.headers.get('X-Robots-Tag'),'noindex, nofollow');
+assert.match((await publicDoc('/robots.txt')).body,/Disallow: \/\n/);await publicDoc('/sitemap.xml',404);await publicDoc('/',503,{...seoEnv,PORTFOLIO_PUBLIC_ENABLED:'0'});
+const settings={siteName:'Portfolio Test',title:'Public $& <script>Site</script>',description:'Description " & <tag>',shareImage:newAsset,shareAlt:'Shared & image',copyright:'© Test',indexable:true};
+r=await put('save settings draft',200,{revision:46,action:'save-settings',settings});assert.equal(r.draft.settings.title,settings.title);assert.equal(r.published.settings,undefined);
+assert.equal((await (await readPublic('/api/cms')).json()).settings,undefined);
+doc=await publicDoc('/');assert(!doc.body.includes('Portfolio Test'));await readPublic('/api/assets/'+newAsset,404);
+await put('settings stale revision denied',409,{revision:46,action:'publish-settings',settings});
+await put('unknown sharing asset rejected',400,{revision:47,action:'publish-settings',settings:{...settings,shareImage:'99999999-9999-9999-9999-999999999999'}});
+r=await put('publish settings',200,{revision:47,action:'publish-settings',settings});assert.equal(r.published.settings.title,settings.title);
+doc=await publicDoc('/?category=graphic&tracking=test');assert(doc.body.includes('<title>Public $&amp; &lt;script&gt;Site&lt;/script&gt;</title>'));assert(!doc.body.includes('<script>Site</script>'));assert.match(doc.body,/Description &quot; &amp; &lt;tag&gt;/);assert(doc.body.includes('rel="canonical" href="'+publicOrigin+'/"'));assert(doc.body.includes('property="og:image" content="'+publicOrigin+'/api/assets/'+newAsset+'"'));assert.equal(doc.headers.get('X-Robots-Tag'),'noindex, nofollow');
+await readPublic('/api/assets/'+newAsset,200);
+const enabledSeo={...seoEnv,PUBLIC_INDEXING_ENABLED:'1'};
+doc=await publicDoc('/',200,enabledSeo);assert.equal(doc.headers.get('X-Robots-Tag'),'index, follow');
+assert.match((await publicDoc('/robots.txt',200,enabledSeo)).body,/Allow: \/\n/);let sitemap=(await publicDoc('/sitemap.xml',200,enabledSeo)).body;assert(sitemap.includes('/?page=about'));assert(sitemap.includes('/?work=another'));assert(!sitemap.includes('unsaved-work'));assert(!sitemap.includes('work=work'));
+doc=await publicDoc('/?work=missing',404,enabledSeo);assert.equal(doc.headers.get('X-Robots-Tag'),'noindex, nofollow');assert(!doc.body.includes('rel="canonical"'));
+doc=await publicDoc('/?page=invalid',404,enabledSeo);assert.equal(doc.headers.get('X-Robots-Tag'),'noindex, nofollow');
+assert.equal((await publicDoc('/',200,seoEnv,'HEAD')).body,'');
+const settings2={...settings,title:'Unpublished second setting',shareImage:''};
+r=await put('settings changes stay private',200,{revision:48,action:'save-settings',settings:settings2});assert.equal(r.published.settings.title,settings.title);await readPublic('/api/assets/'+newAsset,200);
+const hist=await getOps('settings history visible only to admin','/api/cms/history?kind=settings');assert(hist.items.some(x=>x.revision===48));
+r=await put('restore settings history draft only',200,{revision:49,action:'restore-settings-version',version:48});assert.equal(r.draft.settings.title,settings.title);assert.equal(r.published.settings.title,settings.title);
+const pageSeo={...r.draft.pages.find(p=>p.id==='about'),seo:{title:'About custom title',description:'Custom page description'}};
+r=await put('page SEO draft',200,{revision:50,action:'save-page',page:pageSeo});assert(!(await publicDoc('/?page=about')).body.includes('About custom title'));
+r=await put('publish page SEO',200,{revision:51,action:'publish-page',page:pageSeo});doc=await publicDoc('/?page=about');assert(doc.body.includes('<title>About custom title</title>'));assert(doc.body.includes('Custom page description'));assert(doc.body.includes('rel="canonical" href="'+publicOrigin+'/?page=about"'));
+const customWork={...another,title:'First update',blocks:[{type:'p',text:'@@portfolio:v2:'+JSON.stringify({seoTitle:'Work custom title',seoDescription:'Work description'})}]};
+wr=await putWork('publish work SEO',200,{revision:14,action:'publish',work:customWork});
+doc=await publicDoc('/?work=another');assert(doc.body.includes('<title>Work custom title</title>'));assert(doc.body.includes('Work description'));
+wr=await putWork('private work SEO update',200,{revision:15,action:'save',work:{...customWork,blocks:[{type:'p',text:'@@portfolio:v2:'+JSON.stringify({seoTitle:'Private SEO title'})}]}});
+assert(!(await publicDoc('/?work=another')).body.includes('Private SEO title'));
+r=await put('remove published sharing asset',200,{revision:52,action:'publish-settings',settings:{...settings,shareImage:'',shareAlt:'',indexable:false}});
+await readPublic('/api/assets/'+newAsset,404);await publicDoc('/sitemap.xml',404,enabledSeo);
 console.log('RESULT '+n+' CMS and isolation checks passed');
