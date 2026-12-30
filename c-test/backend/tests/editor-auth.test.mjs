@@ -6,7 +6,7 @@ import {createEditorWorker} from '../editor-worker.mjs';
 import legacy from '../worker.js';
 import {createEditorPages} from '../pages-editor.mjs';
 const db=new DatabaseSync(':memory:');
-for(const f of ['0000_initial.sql','0001_sessions.sql','0002_mfa.sql','0003_security_notifications.sql','0004_editor_sessions.sql'])db.exec(readFileSync(new URL('../'+f,import.meta.url),'utf8'));
+for(const f of ['0000_initial.sql','0001_sessions.sql','0002_mfa.sql','0003_security_notifications.sql','0004_editor_sessions.sql','0007_work_publications.sql'])db.exec(readFileSync(new URL('../'+f,import.meta.url),'utf8'));
 function prepare(sql){let args=[];return{bind(...a){args=a;return this},async first(){return db.prepare(sql).get(...args)},async run(){return{meta:{changes:Number(db.prepare(sql).run(...args).changes)}}},async all(){return{results:db.prepare(sql).all(...args)}}}}
 const rand=()=>randomBytes(32).toString('base64url'),origin='https://editor.example.test',email='admin@example.test',password='fixture-password-only-1234';
 const env={EDITOR_ORIGIN:origin,EDITOR_ADMIN_EMAIL:email,PORTFOLIO_EDITOR_ENABLED:'1',BOOTSTRAP_PASSWORD:rand(),MFA_BOOTSTRAP_CODE:rand(),MFA_ENCRYPTION_KEY:rand(),PASSWORD_PEPPER:rand(),SESSION_SECRET:rand(),DB:{prepare,batch:async a=>Promise.all(a.map(x=>x.all()))},BUCKET:{get:async()=>null},ASSETS:{fetch:async()=>new Response('login shell')}};
@@ -41,7 +41,7 @@ let en=await post('owner enrollment begins','/api/mfa/enroll/start',200,{challen
 let completed=await post('TOTP enrollment succeeds','/api/mfa/enroll/finish',200,{challenge:en.challenge,code:code(en.setupKey)},p.pending);
 assert.equal(completed.viewerToken,undefined);assert.equal(completed.recoveryCodes.length,8);
 await call('admin directly reads catalog','/api/catalog',200,{method:'GET',token:completed.token});
-await call('admin writes draft','/api/catalog',200,{method:'PUT',token:completed.token,body:{revision:0,works:[{id:'fixture',title:'Fixture',tags:['graphic'],status:'draft',thumb:{art:'a',paper:'#ffffff'},blocks:[]}]}});
+await call('admin writes draft','/api/catalog',200,{method:'PUT',token:completed.token,body:{revision:0,action:'save',work:{id:'fixture',title:'Fixture',tags:['graphic'],status:'draft',thumb:{art:'a',paper:'#ffffff'},blocks:[]}}});
 await call('editor token invalid on legacy entry','/api/catalog',401,{method:'GET',token:completed.token,handler:legacy});
 reset();
 await post('incorrect email denied','/api/editor/login',401,{email:'other@example.test',password});
