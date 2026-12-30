@@ -1,0 +1,33 @@
+name: CMS v9 isolation
+on:
+  push:
+    branches: [feature/cms-v9]
+permissions:
+  contents: read
+jobs:
+  cms:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --prefix c-test/backend --ignore-scripts
+      - run: npm audit --prefix c-test/backend --audit-level=high
+      - run: node c-test/backend/tests/image-validation.test.mjs
+      - run: node c-test/backend/tests/editor-auth.test.mjs
+      - run: node c-test/backend/tests/editor-passkey.test.mjs
+      - run: node c-test/backend/tests/public-access.test.mjs
+      - run: node c-test/backend/tests/cms.test.mjs
+      - run: node c-test/build-split.mjs all
+      - run: node --check c-test/dist/editor/app.js && node --check c-test/dist/public/app.js
+      - run: npx --prefix c-test/backend playwright install --with-deps chromium webkit
+      - run: node c-test/backend/tests/cms-browser.test.mjs chromium
+      - run: node c-test/backend/tests/cms-browser.test.mjs webkit
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cms-ux-screens
+          path: cms-ux-screens/
+          if-no-files-found: ignore
