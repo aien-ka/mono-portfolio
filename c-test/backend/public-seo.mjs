@@ -8,7 +8,7 @@ export async function publicSeoState(env){
  if(!originOK(env.PUBLIC_FRONTEND_ORIGIN)||!originOK(env.PUBLIC_API_ORIGIN))throw Error('invalid public origin');
  const [cms,catalog]=await Promise.all([cmsPublic(env.DB),workPublic(env.DB)]);
  const settings={...SITE_DEFAULTS,...cms.settings};
- return {settings,pages:cms.pages.filter(p=>!p.trashed),works:catalog.works.filter(w=>w.id!==reserved),origin:env.PUBLIC_FRONTEND_ORIGIN,apiOrigin:env.PUBLIC_API_ORIGIN,indexable:env.PUBLIC_INDEXING_ENABLED==='1'&&settings.indexable===true};
+ return {settings,pages:cms.pages.filter(p=>!p.trashed),works:catalog.works.filter(w=>w.id!==reserved),origin:env.PUBLIC_FRONTEND_ORIGIN,apiOrigin:env.PUBLIC_API_ORIGIN,indexable:env.PUBLIC_ACCESS_REQUIRED==='0'&&env.PUBLIC_INDEXING_ENABLED==='1'&&settings.indexable===true};
 }
 function locationFor(state,kind,id){
  const u=new URL('/',state.origin);
