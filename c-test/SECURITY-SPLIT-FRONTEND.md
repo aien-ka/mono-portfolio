@@ -3,7 +3,7 @@
 ## ビルド
 リポジトリルートで Node.js 24、`npm ci --prefix c-test/backend --ignore-scripts`。続いて `node c-test/build-split.mjs public` または `node c-test/build-split.mjs editor`（両方は all）。出力先はそれぞれ `c-test/dist/public`、`c-test/dist/editor`。既存出力ディレクトリへの上書きは拒否するのでクリーンなビルド環境で実行。CI artifactは隔離試験用。
 - 公開用：公開画像・作品・ABOUT/CONTACT/SHOP、フィルターとモーダル。管理・ログイン・QRライブラリを配布しない。同一オリジンの /api にGETのみ、Cookie/Authorizationなしで接続。
-- 編集用：既存の一括画像追加、並べ替え、クレジット、下書き保存、公開、管理者MFAを保持。旧Sites APIのURLは使用せず、同一オリジンの /api へ接続する。別のブラウザセッションキーを使用し再ログインする。Accessセッション切れは通信エラーとして扱い、編集中の自動リロードは行わない。
+- 編集用：空のDBではテスト用サンプルを自動登録しない。すでに保存されたデータは削除しない。既存の一括画像追加、並べ替え、クレジット、下書き保存、公開、管理者MFAを保持。旧Sites APIのURLは使用せず、同一オリジンの /api へ接続する。別のブラウザセッションキーを使用し再ログインする。Accessセッション切れは通信エラーとして扱い、編集中の自動リロードは行わない。
 ## Pages設定（まだ反映しない）
 2つの別Pagesプロジェクトを使用。現行のAccess設定済み編集プロジェクトと新公開プロジェクト。Gitリポジトリのルートを指定。公開用ビルドコマンド `npm ci --prefix c-test/backend --ignore-scripts && node c-test/build-split.mjs public`、出力 `c-test/dist/public`。編集用は public を editor に置き換える。Node.js 24、編集Workerに nodejs_compat を設定。ビルドで生成する _worker.js（Pages advanced mode）と _routes.json が全パスを処理する。
 - 公開：DB/BUCKETバインディング、PUBLIC_API_ORIGINとPUBLIC_FRONTEND_ORIGINは同一の公開HTTPSオリジン（末尾の / なし）。認証secret不要。正式公開までindexのnoindexを保持。
