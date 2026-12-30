@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {crc32,deflateSync} from 'node:zlib';
+import {validateImageStructure} from '../image-validation.mjs';
+const chunk=(t,d)=>{const h=Buffer.alloc(8),r=Buffer.alloc(4);h.writeUInt32BE(d.length);h.write(t,4);r.writeUInt32BE(crc32(Buffer.concat([Buffer.from(t),d])));return Buffer.concat([h,d,r])};
+const h=Buffer.alloc(13);h.writeUInt32BE(1);h.writeUInt32BE(1,4);h[8]=8;h[9]=6;
+const png=(d)=>Buffer.concat([Buffer.from('89504e470d0a1a0a','hex'),chunk('IHDR',h),chunk('IDAT',d),chunk('IEND',Buffer.alloc(0))]);
+const verify=(b)=>validateImageStructure(Uint8Array.from(b).buffer,'image/png',1,1);
+const valid=png(deflateSync(Buffer.from([0,0,0,0,255])));
+assert.equal(await verify(valid),true);
+const bad=Buffer.from(valid);bad[45]^=1;assert.equal(await verify(bad),false);
+assert.equal(await verify(png(Buffer.from('broken'))),false);
+assert.equal(await verify(png(deflateSync(Buffer.from([5,0,0,0,255])))),false);
+assert.equal(await verify(png(deflateSync(Buffer.alloc(100)))),false);
+assert.equal(await verify(valid.subarray(0,-1)),false);
+console.log('PASS PNG checksum, compressed stream, filters, extra data and truncation');
