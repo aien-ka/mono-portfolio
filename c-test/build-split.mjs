@@ -7,6 +7,7 @@ const {build}=require('esbuild');
 const role=process.argv[2]||'all',outRoot=path.resolve(process.argv[3]||path.join(front,'dist'));
 if(!['public','editor','all'].includes(role))throw Error('Usage: node c-test/build-split.mjs [public|editor|all] [new-output-root]');
 const source=await fs.readFile(path.join(front,'app.js'),'utf8'),html=await fs.readFile(path.join(front,'index.html'),'utf8'),css=await fs.readFile(path.join(front,'style.css'),'utf8');
+const editorSecurity=await fs.readFile(path.join(front,'editor-security.js'),'utf8');
 const editorUX=await fs.readFile(path.join(front,'editor-ux.js'),'utf8');
 const backupEditor=await fs.readFile(path.join(front,'backup-editor.js'),'utf8');
 const workEditor=await fs.readFile(path.join(front,'work-editor.js'),'utf8');
@@ -95,14 +96,20 @@ function compileEditor(){
  a=replaceOne(a,"+creditsEditor()+","+creditsEditor()+cmsWorkSEOFields()+");
  a=a.replaceAll('dirty=true;','dirty=true;workRecoveryMark();');
  a=replaceOne(a,"workPublished=[];cmsModel=null;","workRecoveryReset();workPublished=[];cmsModel=null;");
+ a=replaceOne(a,"async function api(path,{method='GET',data,raw,mime,auth=true}={})","async function api(path,{method='GET',data,raw,mime,auth=true,tokenOverride,grant}={})");
+ a=replaceOne(a,"if(data!==undefined)headers['Content-Type']='application/json';if(raw)headers['Content-Type']=mime;","if(tokenOverride)headers.Authorization='Bearer '+tokenOverride;if(grant)headers['X-Editor-Action-Grant']=grant;if(data!==undefined)headers['Content-Type']='application/json';if(raw)headers['Content-Type']=mime;");
+ a=replaceOne(a,"const base='/passkey/'+(register?'register':'login'),r=await apiJSON(register?base+'/options':'/editor/passkey/start',{method:'POST',auth:register,data:{}});","const grant=register?await editorStepUp('passkey-register'):undefined;const base='/passkey/'+(register?'register':'login'),r=await apiJSON(register?base+'/options':'/editor/passkey/start',{method:'POST',auth:register,data:{},grant});");
+ a=replaceOne(a,"const r=await apiJSON('/mfa/recovery/rotate',{method:'POST',data:{}});","const grant=await editorStepUp('recovery-rotate');const r=await apiJSON('/mfa/recovery/rotate',{method:'POST',data:{},grant});");
+ a=replaceOne(a,"await apiJSON('/passkey/remove',{method:'POST',data:{id:btn.dataset.removeKey}});","const grant=await editorStepUp('passkey-remove');await apiJSON('/passkey/remove',{method:'POST',data:{id:btn.dataset.removeKey},grant});");
+ a=replaceOne(a,"case 'passkey-manage':await managePasskeys();break;","case 'passkey-manage':await managePasskeys();break;case 'editor-sessions':await editorSessionScreen();break;");
  const adminStart=a.indexOf('function renderAdmin(){'),adminEnd=a.indexOf('function field(',adminStart);if(adminStart<0||adminEnd<0)throw Error('Admin layout source missing');a=a.slice(0,adminStart)+a.slice(adminEnd);
- return a.replaceAll('viewerToken','pendingToken')+'\n'+cmsEditor+'\n'+workEditor+'\n'+backupEditor+'\n'+editorUX;
+ return a.replaceAll('viewerToken','pendingToken')+'\n'+cmsEditor+'\n'+workEditor+'\n'+backupEditor+'\n'+editorUX+'\n'+editorSecurity;
 }
 await fs.mkdir(outRoot,{recursive:true});
 for(const name of role==='all'?['public','editor']:[role]){
  const dir=path.join(outRoot,name);await fs.mkdir(dir);await fs.mkdir(path.join(dir,'assets'));
  const output=name==='public'?compilePublic():compileEditor();
- let page=replaceOne(html,'app.js?v=p0-stage4',name==='editor'?'app.js?v=cms-v7':'app.js?v=cms-v5');
+ let page=replaceOne(html,'app.js?v=p0-stage4',name==='editor'?'app.js?v=cms-v9':'app.js?v=cms-v5');
  if(name==='public'){page=replaceOne(page,'<meta name="robots" content="noindex,nofollow">','');page=replaceOne(page,'<title>WORKS — Portfolio</title>','<!-- portfolio-public-head --><meta name="robots" content="noindex,nofollow"><title>WORKS — Portfolio</title>')}
  await fs.writeFile(path.join(dir,'index.html'),name==='public'?page.replace(/<script src="vendor\/qrcode\.js[^"]*" defer><\/script>\n/,''):page);
  await fs.writeFile(path.join(dir,'app.js'),output);
