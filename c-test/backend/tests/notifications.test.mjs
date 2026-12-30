@@ -18,7 +18,8 @@ db.exec("UPDATE credentials SET mfa_secret='fixture-secret-should-not-leak',mfa_
 db.exec("UPDATE credentials SET mfa_secret='fixture-recovery-secret-should-not-leak',mfa_recovery='fixture-hashes-2',mfa_epoch=2 WHERE id=1");
 db.exec("UPDATE credentials SET mfa_recovery='fixture-hashes-3' WHERE id=1");
 db.exec("INSERT INTO passkeys VALUES('fixture-credential','fixture-public-key',0,2,unixepoch())");
-db.exec("DELETE FROM passkeys WHERE credential_id='fixture-credential'");
+const beforeDelete=db.prepare('SELECT generation FROM credentials WHERE id=1').get().generation;
+db.exec("DELETE FROM passkeys WHERE credential_id='fixture-credential'");assert.equal(db.prepare('SELECT generation FROM credentials WHERE id=1').get().generation,beforeDelete+1);
 db.exec("UPDATE credentials SET viewer_hash='fixture-changed-hash' WHERE id=1");
 assert.deepEqual(events().map(x=>x.event),['mfa_enrolled','mfa_recovered','recovery_codes_rotated','passkey_enrolled','passkey_removed','viewer_password_changed']);assert.equal(outbox().length,12);assert.ok(events().every(e=>outbox().filter(n=>n.event_id===e.id).length===2));pass('six successful security changes each atomically queue two notices');
 await worker.scheduled({},env);assert.ok(outbox().every(x=>x.attempts===0&&x.delivered_at===null));pass('missing mail binding leaves durable notices untouched');

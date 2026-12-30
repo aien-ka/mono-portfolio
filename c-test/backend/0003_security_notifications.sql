@@ -48,6 +48,7 @@ END;
 --> statement-breakpoint
 CREATE TRIGGER security_passkey_delete AFTER DELETE ON passkeys
 BEGIN
+  UPDATE credentials SET generation=generation+1 WHERE id=1 AND mfa_epoch=OLD.epoch;
   INSERT INTO security_events(event,created_at) VALUES('passkey_removed',unixepoch());
 END;
 --> statement-breakpoint
