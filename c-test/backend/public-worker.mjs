@@ -1,3 +1,4 @@
+import {workPublic} from './work-catalog.mjs';
 import {cmsPublic,cmsUsesAsset} from './cms.mjs';
 // Dedicated public API: only published content, no authentication or mutation handlers.
 const uuid=s=>typeof s==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(s);
@@ -5,13 +6,7 @@ const allowedOrigin=s=>typeof s==='string'&&/^https:\/\/[a-z0-9][a-z0-9.-]+\.[a-
 const types=new Set(['image/png','image/jpeg','image/gif','image/webp']);
 function headers(req,env){const h={'Cache-Control':'no-store, private, max-age=0','CDN-Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Vary':'Origin'};if(allowedOrigin(env.PUBLIC_FRONTEND_ORIGIN)&&req.headers.get('Origin')===env.PUBLIC_FRONTEND_ORIGIN)h['Access-Control-Allow-Origin']=env.PUBLIC_FRONTEND_ORIGIN;return h}
 function result(req,env,status,data){return new Response(data===undefined?null:JSON.stringify(data),{status,headers:{...headers(req,env),'Content-Type':'application/json; charset=utf-8'}})}
-async function published(env){
- // When read replication is configured, force first query to primary for publication changes.
- const db=typeof env.DB.withSession==='function'?env.DB.withSession('first-primary'):env.DB;
- const row=await db.prepare('SELECT revision,payload FROM catalog WHERE id=1').first();if(!row)return {works:[],revision:0};
- const list=JSON.parse(row.payload);if(!Array.isArray(list))throw Error('invalid catalog');
- return {revision:row.revision,works:list.filter(w=>w&&w.status==='published')};
-}
+async function published(env){return workPublic(env.DB)}
 const referenced=(w,id)=>w.thumb?.asset===id||Array.isArray(w.blocks)&&w.blocks.some(b=>b?.type==='image'&&b.image?.asset===id);
 export default {async fetch(req,env){
  const url=new URL(req.url),origin=req.headers.get('Origin');
