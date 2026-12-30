@@ -24,7 +24,7 @@
 ## Stage 3 (その他のセキュリティ)
 - [ ] ASVS Level 2の各要求IDについて適用/対象外理由/試験証跡を記録
 - [x] Cloudflare Access メールOTP設定、許可アドレスの認証成功・許可外アドレスへのOTP不達（ユーザー報告。API側の試験とは別）
-- [ ] 公開/編集専用Worker、JWT署名・認証境界、IDOR、同時更新、公開状態切替の隔離試験（SECURITY-ACCESS-BOUNDARY.md）
+- [x] 公開/編集専用Worker、JWT署名・認証境界、IDOR、同時更新、公開状態切替の隔離試験9項目（実RSA署名、ローカルD1/R2、CI run 52716736668、SECURITY-ACCESS-BOUNDARY.md）
 - [ ] 公開/編集フロント接続、Accessアプリ＋実JWT検証、旧Worker直接経路の停止、キャッシュと実機検証
 - [ ] ファイル形式ごとの完全デコード・画像爆弾対策・不正メタデータ・ファイル検査、合法画像の回帰
 - [ ] CSP・HTTPS/HSTS・CORS・CSRF・XSS・SQL注入・安全なURLの検証（GitHub Pagesのヘッダー制約含む）
