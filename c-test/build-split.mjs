@@ -7,6 +7,7 @@ const {build}=require('esbuild');
 const role=process.argv[2]||'all',outRoot=path.resolve(process.argv[3]||path.join(front,'dist'));
 if(!['public','editor','all'].includes(role))throw Error('Usage: node c-test/build-split.mjs [public|editor|all] [new-output-root]');
 const source=await fs.readFile(path.join(front,'app.js'),'utf8'),html=await fs.readFile(path.join(front,'index.html'),'utf8'),css=await fs.readFile(path.join(front,'style.css'),'utf8');
+const editorUX=await fs.readFile(path.join(front,'editor-ux.js'),'utf8');
 const backupEditor=await fs.readFile(path.join(front,'backup-editor.js'),'utf8');
 const workEditor=await fs.readFile(path.join(front,'work-editor.js'),'utf8');
 const cmsView=await fs.readFile(path.join(front,'cms-view.js'),'utf8'),cmsEditor=await fs.readFile(path.join(front,'cms-editor.js'),'utf8'),cmsStyle=await fs.readFile(path.join(front,'cms-view.css'),'utf8'),cmsEditorStyle=await fs.readFile(path.join(front,'cms-editor.css'),'utf8');
@@ -94,13 +95,14 @@ function compileEditor(){
  a=replaceOne(a,"+creditsEditor()+","+creditsEditor()+cmsWorkSEOFields()+");
  a=a.replaceAll('dirty=true;','dirty=true;workRecoveryMark();');
  a=replaceOne(a,"workPublished=[];cmsModel=null;","workRecoveryReset();workPublished=[];cmsModel=null;");
- return a.replaceAll('viewerToken','pendingToken')+'\n'+cmsEditor+'\n'+workEditor+'\n'+backupEditor;
+ const adminStart=a.indexOf('function renderAdmin(){'),adminEnd=a.indexOf('function field(',adminStart);if(adminStart<0||adminEnd<0)throw Error('Admin layout source missing');a=a.slice(0,adminStart)+a.slice(adminEnd);
+ return a.replaceAll('viewerToken','pendingToken')+'\n'+cmsEditor+'\n'+workEditor+'\n'+backupEditor+'\n'+editorUX;
 }
 await fs.mkdir(outRoot,{recursive:true});
 for(const name of role==='all'?['public','editor']:[role]){
  const dir=path.join(outRoot,name);await fs.mkdir(dir);await fs.mkdir(path.join(dir,'assets'));
  const output=name==='public'?compilePublic():compileEditor();
- let page=replaceOne(html,'app.js?v=p0-stage4','app.js?v=cms-v5');
+ let page=replaceOne(html,'app.js?v=p0-stage4',name==='editor'?'app.js?v=cms-v7':'app.js?v=cms-v5');
  if(name==='public'){page=replaceOne(page,'<meta name="robots" content="noindex,nofollow">','');page=replaceOne(page,'<title>WORKS — Portfolio</title>','<!-- portfolio-public-head --><meta name="robots" content="noindex,nofollow"><title>WORKS — Portfolio</title>')}
  await fs.writeFile(path.join(dir,'index.html'),name==='public'?page.replace(/<script src="vendor\/qrcode\.js[^"]*" defer><\/script>\n/,''):page);
  await fs.writeFile(path.join(dir,'app.js'),output);
