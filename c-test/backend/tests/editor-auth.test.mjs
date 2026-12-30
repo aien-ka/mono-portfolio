@@ -64,4 +64,21 @@ await post('passkey disabled fails closed','/api/editor/passkey/start',503,{});
 assert.ok(db.prepare("SELECT id FROM security_events WHERE event='mfa_recovered'").get());
 assert.equal(db.prepare("SELECT count(*) n FROM sessions").get().n,0);
 assert.ok(db.prepare("SELECT payload FROM catalog").get().payload.includes('Fixture'));
+
+const enveloped=await pages.fetch(new Request(origin),env);
+assert.match(enveloped.headers.get('Content-Security-Policy'),/frame-ancestors 'none'/);assert.match(enveloped.headers.get('Content-Security-Policy'),/script-src 'self'/);assert.equal(enveloped.headers.get('X-Frame-Options'),'DENY');assert.match(enveloped.headers.get('Cache-Control'),/no-store/);n++;
+reset();
+async function bodyCheck(label,ctype,stream,status,length){
+ const headers={Origin:origin,'Content-Type':ctype};if(length!==undefined)headers['Content-Length']=length;
+ const r=await worker.fetch(new Request(origin+'/api/editor/login',{method:'POST',headers,body:stream,duplex:'half'}),env);
+ assert.equal(r.status,status,label+' '+await r.text());n++;console.log('PASS '+label+' '+status);
+}
+await bodyCheck('reject wrong media type','text/plain','{}',415);
+await bodyCheck('reject non-object JSON','application/json','null',400);
+await bodyCheck('reject malformed UTF8','application/json',new Uint8Array([0xff,0xfe]),400);
+let cancelled=false;let stream=new ReadableStream({pull(c){c.enqueue(new Uint8Array(4097))},cancel(){cancelled=true}});
+await bodyCheck('reject oversized chunked JSON','application/json',stream,413);assert(cancelled);
+await bodyCheck('reject oversized length without consuming stream','application/json','{}',413,'100000');
+const up=await worker.fetch(new Request(origin+'/api/upload',{method:'POST',headers:{Origin:origin,Authorization:'Bearer '+result.token,'Content-Type':'image/png'},body:new ReadableStream({pull(c){c.enqueue(new Uint8Array(1024*1024))}}),duplex:'half'}),env);
+assert.equal(up.status,413);n++;console.log('PASS oversized chunked upload 413');
 console.log('RESULT '+n+' checks passed; SQLite and WebCrypto; no production calls.');
