@@ -1,0 +1,2 @@
+/* Page blocks: same typography, white background and square images as existing pages. */
+.cms-content{display:grid;gap:20px}.cms-heading{margin:12px 0 0}.cms-text{white-space:normal;line-height:1.9}.cms-list{padding-left:1.4em;line-height:1.9}.cms-figure{margin:0}.cms-figure img{width:100%;height:auto;display:block}.cms-figure figcaption{margin-top:8px}.cms-divider{border:0;border-top:1px solid #ddd;margin:12px 0}.cms-link a{color:inherit;text-decoration:underline;overflow-wrap:anywhere}
