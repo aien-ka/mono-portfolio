@@ -1,5 +1,5 @@
 # P0 — バックアップと復元
-ステータス: **隔離試験候補 / 本番データ未取得・未変更**。
+ステータス: **隔離試験合格 / 本番データ未取得・未変更**。
 ## 実装
 - Node 24 の標準暗号ライブラリを使うローカルオペレーター用バックアップモジュール（HTTP APIに追加しない）。独立32バイト鍵、AES-256-GCM、ファイル毎乱数nonce、AADにアーカイブID・ファイル名を含める。SHA-256で全DB・全画像を検証。ヘッダーに秘密・作品名・ファイルキーを記載しない。鍵はアーカイブに保存しない。
 - D1の現行旧スキーマと隔離MFAスキーマを検査し、未知のアプリテーブルを見つけた場合はエラー。全テーブルの行を暗号化、R2の一覧をページングして全オブジェクト（未参照も含む）のバイトとHTTP/カスタムメタデータを暗号化。作品・下書き・ページ設定・画像参照の整合性を確認。取得前後でDBとR2一覧を比較する。
@@ -13,5 +13,12 @@
 - Cloudflare D1のTime Travel自体はR2画像を復元しない。管理用のD1/R2バックアップ双方が必要。ホストの実際の契約・管理権限・復元方法を別途確認する。
 - 本番公開条件: 実データを安全に退避し別の隔離環境で復元検証、実運用鍵保管・定期実行と監視・失敗通知、旧環境の保全、オーナーによる認証再セットアップ。復元先の公開はこの後に承認を得てから。
 ## 試験
-`node c-test/backend/tests/backup-restore.test.mjs`（依存は既存の Wrangler の公式 getPlatformProxy（remoteBindings:false）、外部通信なし）。実ローカル D1/R2 と Worker API のフィクスチャを使う。CI結果を確認してから合格判定。
+`node c-test/backend/tests/backup-restore.test.mjs`（依存は既存の Wrangler の公式 getPlatformProxy（remoteBindings:false）、外部通信なし）。実ローカル D1/R2 と Worker API のフィクスチャを使う。CI run 52708449656 成功。
 参照: https://developers.cloudflare.com/d1/reference/time-travel/ 、https://developers.cloudflare.com/d1/cli-commands/ 。
+
+## 試験証跡（2026-12-30）
+- https://github.com/aien-ka/mono-portfolio/actions/runs/52708449656 （コードコミット c5edd0e9feb772b65932ca847b56aa38e9d67ab7）
+- 新規11項目合格。実ローカル D1/R2、画像103オブジェクト（作品画像2、ページングを確認する未参照101）・作品データ3件（公開、下書き、サイト設定）を暗号化・復元。誤鍵・改ざん・欠損・非空復元先を拒否。旧認証情報・回復コードの再有効化を防止。新規MFA、公開・非公開画像の権限制御、旧スキーマのデータ移行を確認。
+- 既存MFA47件、通知11件、実署名試験、Chromium/WebKit回帰試験、実行時npm audit 0 vulnerabilities。
+- 初回CIはMiniflareバージョンの起動設定非互換で失敗。Wrangler公式 getPlatformProxy（remoteBindings:false、persist:false）に切替え全試験合格。本番データ・実メール・本番接続なし。実行速度は小規模試験値でありRPO/RTOの実運用達成を意味しない。
+- 現行ホストの機能確認ではD1とR2のバインディング、D1閲覧機能を確認。完全なD1/R2一括バックアップの管理APIは確認できず。実運用バックアップを採るには、承認済みの保護された管理用取得経路（暗号化・実行時限定・書き込み停止・監査・取得後失効）の構築と検証が残る。閲覧ツールで認証ハッシュ等を平文取得しない。
