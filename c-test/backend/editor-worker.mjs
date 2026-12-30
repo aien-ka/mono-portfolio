@@ -13,7 +13,7 @@ export function createEditorWorker(){
   if(env.PORTFOLIO_EDITOR_ENABLED!=='1')return denied(503);
   if(url.origin!==origin||requestOrigin&&requestOrigin!==origin||['cross-site','same-site'].includes(req.headers.get('Sec-Fetch-Site'))||req.method!=='GET'&&requestOrigin!==origin)return denied(403);
   const path=url.pathname,method=req.method;
-  if(!(method==='POST'&&post.has(path)||method==='PUT'&&(path==='/api/catalog'||path==='/api/cms'||path==='/api/media'||path==='/api/cms/recovery')||method==='GET'&&(path==='/api/catalog'||path==='/api/cms'||path==='/api/media'||path==='/api/cms/recovery'||path==='/api/cms/history'||path==='/api/passkey/list'||/^\/api\/assets\/[a-f0-9-]{36}$/.test(path))))return denied(404);
+  if(!(method==='POST'&&post.has(path)||method==='PUT'&&(path==='/api/catalog'||path==='/api/cms'||path==='/api/media'||path==='/api/cms/recovery'||path==='/api/work-recovery')||method==='GET'&&(path==='/api/catalog'||path==='/api/cms'||path==='/api/media'||path==='/api/cms/recovery'||path==='/api/work-recovery'||path==='/api/cms/history'||path==='/api/passkey/list'||/^\/api\/assets\/[a-f0-9-]{36}$/.test(path))))return denied(404);
   return base.fetch(req,{...env,EDITOR_AUTH_MODE:'1'},ctx);
  },async scheduled(controller,env,ctx){return base.scheduled(controller,env,ctx)}};
 }
