@@ -14,7 +14,7 @@ export async function historyList(db,url){
 export async function mediaList(db,url){
  const offset=Number(url.searchParams.get('offset')||0),archived=url.searchParams.get('archived')==='1'?1:0;if(!Number.isSafeInteger(offset)||offset<0||offset>100000)bad();
  const rows=(await db.prepare("SELECT a.id,a.mime,a.width,a.height,a.created_at,COALESCE(m.name,'') name,COALESCE(m.alt,'') alt,COALESCE(m.archived,0) archived FROM assets a LEFT JOIN media_meta m ON a.id=m.asset_id WHERE COALESCE(m.archived,0)=? ORDER BY a.created_at DESC,a.id DESC LIMIT 31 OFFSET ?").bind(archived,offset).all()).results;
- const catalog=await db.prepare('SELECT payload FROM catalog WHERE id=1').first(),works=catalog?JSON.parse(catalog.payload):[],cms=await cmsState(db);
+ const catalog=await db.prepare('SELECT payload,published_payload FROM catalog WHERE id=1').first(),works=catalog?[...JSON.parse(catalog.payload),...JSON.parse(catalog.published_payload)]:[],cms=await cmsState(db);
  const items=rows.slice(0,30).map(a=>({...a,used:works.some(w=>w.thumb?.asset===a.id||w.blocks?.some(b=>b.image?.asset===a.id))||cmsUsesAsset(cms.draft,a.id)||cmsUsesAsset(cms.published,a.id)}));
  return {items,more:rows.length>30};
 }
