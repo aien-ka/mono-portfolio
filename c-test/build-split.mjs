@@ -7,6 +7,7 @@ const {build}=require('esbuild');
 const role=process.argv[2]||'all',outRoot=path.resolve(process.argv[3]||path.join(front,'dist'));
 if(!['public','editor','all'].includes(role))throw Error('Usage: node c-test/build-split.mjs [public|editor|all] [new-output-root]');
 const source=await fs.readFile(path.join(front,'app.js'),'utf8'),html=await fs.readFile(path.join(front,'index.html'),'utf8'),css=await fs.readFile(path.join(front,'style.css'),'utf8');
+const workEditor=await fs.readFile(path.join(front,'work-editor.js'),'utf8');
 const cmsView=await fs.readFile(path.join(front,'cms-view.js'),'utf8'),cmsEditor=await fs.readFile(path.join(front,'cms-editor.js'),'utf8'),cmsStyle=await fs.readFile(path.join(front,'cms-view.css'),'utf8'),cmsEditorStyle=await fs.readFile(path.join(front,'cms-editor.css'),'utf8');
 function section(start,end){const a=source.indexOf(start),b=source.indexOf(end,a+start.length);if(a<0||b<a)throw Error('Shared source changed: '+start);return source.slice(a,b)}
 function replaceOne(s,a,b){if(s.split(a).length!==2)throw Error('Expected exactly one match: '+a);return s.replace(a,b)}
@@ -69,14 +70,26 @@ function compileEditor(){
  a=replaceOne(a,"+uploadPicker('batch-file','＋ 画像をまとめて追加',true)+","+uploadPicker('batch-file','＋ 画像をまとめて追加',true)+'<button class=\"secondary cms-full\" data-action=\"cms-work-media\">メディアから選択</button>'+");
  a=replaceOne(a,"case 'settings':if(admin)renderSettings();break;","case 'settings':case 'cms-pages':await cmsOpen('pages');break;case 'cms-menu':await cmsOpen('menu');break;case 'cms-media':await cmsOpenMedia();break;case 'cms-works':if(cmsLeave())renderAdmin();break;case 'cms-route':navigatePage(button.dataset.page);break;");
  a=replaceOne(a,"case 'logout':button.disabled=true;","case 'logout':if(view.startsWith('cms-')&&!cmsLeave())break;button.disabled=true;");
- a=replaceOne(a,"clearLogin();draft=null;menu=false;gate()","clearLogin();cmsModel=null;cmsEditing=null;cmsMenuDraft=null;cmsSetPublic(null);draft=null;menu=false;gate()");
- return a.replaceAll('viewerToken','pendingToken')+'\n'+cmsEditor;
+ a=replaceOne(a,"clearLogin();draft=null;menu=false;gate()","clearLogin();workPublished=[];cmsModel=null;cmsEditing=null;cmsMenuDraft=null;cmsSetPublic(null);draft=null;menu=false;gate()");
+ a=replaceOne(a,"const r=await apiJSON('/catalog',{method:'PUT',data:{revision,works:payload}});revision=r.revision","throw Error('旧形式の一括更新は使用できません。')");
+ a=replaceOne(a,"'<span class=\"row-info\"><b>'+esc(w.title)+'</b><small><span class=\"badge '+(w.status==='published'?'live':'')+'\">'+(w.status==='published'?'公開中':'下書き')+'</span><span class=\"row-tags\">'","'<span class=\"row-info\"><b>'+esc(w.title)+'</b><small>'+workBadge(w)+'<span class=\"row-tags\">'");
+ a=replaceOne(a,"data-action=\"cancel-edit\">戻る</button></header><section class=\"edit-section quick-upload\">","data-action=\"cancel-edit\">戻る</button></header>'+workActions(draft,existing)+'<section class=\"edit-section quick-upload\">");
+ a=replaceOne(a,"+(existing?'<details class=\"admin-tools delete-tools\"><summary>作品の削除</summary><button class=\"danger\" data-action=\"delete\">作品を削除</button></details>':'')","+workManagePanel(draft,existing)");
+ a=replaceOne(a,"async function saveDraft(status){if(uploading)return;syncEdit();if(editingImages.some(x=>!x.image)){ $('#save-error').textContent='未登録の詳細画像を選択または削除してください。';return}const msg=validation(draft);if(msg){$('#save-error').textContent=msg;return}const copy=clone(draft);copy.title=copy.title.trim();copy.status=status;const next=works.some(w=>w.id===copy.id)?works.map(w=>w.id===copy.id?copy:w):[copy,...works];try{await dbWrite(next);works=next;dirty=false;draft=null;renderAdmin();notify(status==='published'?'公開しました':'下書きを保存しました')}catch(ex){ $('#save-error').textContent=ex.message||'保存できませんでした。'}}","async function saveDraft(status){return workSave(status)}");
+ a=replaceOne(a,"case 'delete':if(!uploading&&!sortMode&&confirm('共有サイトから作品を削除しますか？')){const next=works.filter(w=>w.id!==draft.id);try{await dbWrite(next);works=next;draft=null;renderAdmin();notify('作品を削除しました')}catch(ex){notify(ex.message||'保存に失敗しました')}}break;","case 'delete':await workManage('delete');break;\ncase 'work-unpublish':await workManage('unpublish');break;\ncase 'work-revert':await workManage('revert');break;\ncase 'work-preview-live':{const w=workPublicCopy(draft?.id);if(w)detail(w,true);break}");
+ a=replaceOne(a,"await dbWrite(workSort);works=workSort;workSort=null;","await workCommit('reorder',{ids:workSort.map(w=>w.id)});workSort=null;");
+ a=replaceOne(a,"const next=[...list,...works];await dbWrite(next);works=next;renderAdmin();notify(list.length+'件の作品を移行しました')","await workCommit('import',{works:list});renderAdmin();notify(list.length+'件の作品を下書きとして移行しました')");
+ a=replaceOne(a,"旧テスト版の作品を共有サイトへ追加します。","旧テスト版の作品を非公開の下書きとして追加します。");
+ a=replaceOne(a,"JSON.stringify({version:1,works,pageSettings},null,2)","JSON.stringify({version:2,works,publishedWorks:workPublished,pageSettings},null,2)");
+ a=replaceOne(a,"data-action=\"work-sort-done\">完了</button>","data-action=\"work-sort-done\">公開順を保存</button>");
+ a=replaceOne(a,"revision=c.revision;return splitCatalog(c.works)","revision=c.revision;if(!Array.isArray(c.publishedWorks))throw Error('公開版データがありません。');workPublished=c.publishedWorks;return splitCatalog(c.works)");
+ return a.replaceAll('viewerToken','pendingToken')+'\n'+cmsEditor+'\n'+workEditor;
 }
 await fs.mkdir(outRoot,{recursive:true});
 for(const name of role==='all'?['public','editor']:[role]){
  const dir=path.join(outRoot,name);await fs.mkdir(dir);await fs.mkdir(path.join(dir,'assets'));
  const output=name==='public'?compilePublic():compileEditor();
- const page=replaceOne(html,'app.js?v=p0-stage4','app.js?v=cms-v2');
+ const page=replaceOne(html,'app.js?v=p0-stage4','app.js?v=cms-v3');
  await fs.writeFile(path.join(dir,'index.html'),name==='public'?page.replace(/<script src="vendor\/qrcode\.js[^"]*" defer><\/script>\n/,''):page);
  await fs.writeFile(path.join(dir,'app.js'),output);
  await fs.writeFile(path.join(dir,'style.css'),css.replaceAll("../c/artwork.webp","assets/artwork.webp").replaceAll("../c/archive-artwork.webp","assets/archive-artwork.webp")+'\n'+cmsStyle+(name==='editor'?'\n'+cmsEditorStyle:''));
