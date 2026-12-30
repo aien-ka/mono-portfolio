@@ -34,4 +34,28 @@ function cmsPageBody(slug,page){
 
 function cmsSiteSettings(){return {...CMS_SITE_DEFAULTS,...cmsPublished.settings}}
 function cmsCopyright(){return cmsSiteSettings().copyright}
-function cmsBrowserTitle(){const s=cmsSiteSettings(),r=urlState();let title=s.title;if(r.page!=='home'){const p=cmsPage(r.page);title=p?.seo?.title||((p?.title||(['about','contact'].includes(r.page)?r.page.toUpperCase():'NOT FOUND'))+' — '+s.siteName)}else if(r.id){const w=works.find(x=>x.id===r.id&&x.status==='published');if(w){const custom=meta(w).seoTitle;title=typeof custom==='string'&&custom.length<=120&&custom.trim()?custom.trim():w.title+' — '+s.siteName}else title='NOT FOUND — '+s.siteName}document.title=title}
+// Keep the visible document metadata aligned when navigating without a full reload.
+// Robots directives are left to the server-side release gate.
+function cmsBrowserTitle(){
+ const s=cmsSiteSettings(),r=urlState(),uuid=x=>typeof x==='string'&&/^[a-f0-9-]{36}$/.test(x);
+ const bounded=(x,max)=>typeof x==='string'&&x.length<=max?x.trim():'';
+ let title=s.title,description=s.description,asset=s.shareImage,alt=s.shareAlt,found=true;
+ const oldCanonical=document.querySelector('link[rel="canonical"]'),canonical=new URL('/',oldCanonical?.href||location.origin);
+ if(r.page!=='home'){
+  const p=cmsPage(r.page);found=!!p||['about','contact'].includes(r.page);
+  title=p?.seo?.title||((p?.title||(['about','contact'].includes(r.page)?r.page.toUpperCase():'NOT FOUND'))+' — '+s.siteName);
+  description=p?.seo?.description||s.description;canonical.searchParams.set('page',r.page);
+ }else if(r.id){
+  const w=works.find(x=>x.id===r.id&&x.status==='published');found=!!w;
+  if(w){const m=meta(w);title=bounded(m.seoTitle,120)||w.title+' — '+s.siteName;description=bounded(m.seoDescription,320)||s.description;if(uuid(w.thumb?.asset)){asset=w.thumb.asset;alt=w.title};canonical.searchParams.set('work',r.id)}
+  else title='NOT FOUND — '+s.siteName;
+ }
+ if(!found){description='';asset='';alt=''}
+ document.title=title;
+ const set=(kind,name,value)=>{let el=document.head.querySelector('meta['+kind+'="'+name+'"]');if(!value){el?.remove();return}if(!el){el=document.createElement('meta');el.setAttribute(kind,name);document.head.append(el)}el.setAttribute('content',String(value))};
+ if(found){let link=oldCanonical;if(!link){link=document.createElement('link');link.rel='canonical';document.head.append(link)}link.href=canonical.href}else oldCanonical?.remove();
+ set('name','description',description);
+ const image=found&&uuid(asset)?new URL('/api/assets/'+asset,location.origin).href:'';
+ for(const [key,value] of [['og:type','website'],['og:locale','ja_JP'],['og:title',title],['og:site_name',s.siteName],['og:url',canonical.href],['og:description',description],['og:image',image],['og:image:alt',image?alt:'']])set('property',key,found?value:'');
+ for(const [key,value] of [['twitter:card',image?'summary_large_image':'summary'],['twitter:title',title],['twitter:description',description],['twitter:image',image],['twitter:image:alt',image?alt:'']])set('name',key,found?value:'');
+}
