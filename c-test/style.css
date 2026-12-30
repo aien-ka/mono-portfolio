@@ -230,3 +230,14 @@ dialog#site-menu:not([open]){display:none}
 .process-step .about-text{margin-bottom:0}
 @media(max-width:340px){.price-list>div{gap:6px;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr)}.price-list{font-size:13px}}
 @media(min-width:768px){.info-section.about-section{margin-bottom:64px}.price-list{max-width:510px}}
+
+/* UI refinement: compact gallery typography, quiet menu and detail navigation. */
+.work-title{font-size:9px}.tags-small{font-size:8px}
+@media(min-width:768px){.work-title{font-size:10px}.tags-small{font-size:9px}}
+#site-menu .menu-logo::after{content:none;display:none}
+.info-content:has(.about-section) h1,.about-section .info-heading{font-size:13px}
+.about-section .about-text,.about-section .price-list,.about-section .process-step h3,.about-section .price-notes{font-size:11px}
+#modal .detail-head h2{font-size:14px}
+#modal .eyebrow.personal{background:none;border:0;padding:0;color:#008450}
+.detail-page-top{display:flex;justify-content:center;margin-top:36px;padding-bottom:4px}
+.detail-page-top .page-top{font-family:Poppins,"Noto Sans JP",Arial,sans-serif;font-size:11px;line-height:1.5;letter-spacing:.04em;min-height:44px;padding:0 20px;background:none;color:#111;border:0;text-decoration:underline;text-underline-offset:4px;cursor:pointer;appearance:none;-webkit-appearance:none}
