@@ -1,0 +1,36 @@
+import {DatabaseSync} from 'node:sqlite';
+import {randomBytes,createHash,createHmac,generateKeyPairSync,sign} from 'node:crypto';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import worker from '../worker.js';
+const db=new DatabaseSync(':memory:');
+for(const f of ['0000_initial.sql','0001_sessions.sql','0002_mfa.sql'])db.exec(fs.readFileSync(new URL('../'+f,import.meta.url),'utf8'));
+function prepare(sql){let args=[];return {bind(...v){args=v;return this},async first(){return db.prepare(sql).get(...args)},async run(){const r=db.prepare(sql).run(...args);return {meta:{changes:Number(r.changes)}}},async all(){return {results:db.prepare(sql).all(...args)}}}}
+const activation=randomBytes(32).toString('hex'),env={BOOTSTRAP_PASSWORD:'fixture-bootstrap',PASSWORD_PEPPER:'fixture-pepper',SESSION_SECRET:'fixture-key',MFA_ENCRYPTION_KEY:randomBytes(32).toString('base64url'),MFA_BOOTSTRAP_CODE:activation,PASSKEY_ENABLED:'1',DB:{prepare,batch:async ss=>Promise.all(ss.map(s=>s.all()))},BUCKET:{}};
+const adminPassword='fixture-admin-password-32',viewerPassword='fixture-viewer-password-32',origin='https://aien-ka.github.io',rp='aien-ka.github.io';
+const b64=b=>Buffer.from(b).toString('base64url'),hash=b=>createHash('sha256').update(b).digest();
+async function call(path,token,data,status=200,method='POST'){const headers={Origin:origin};if(token)headers.Authorization='Bearer '+token;if(data!==undefined)headers['Content-Type']='application/json';const r=await worker.fetch(new Request('https://fixture.invalid/api/'+path,{method,headers,body:data===undefined?undefined:JSON.stringify(data)}),env);const j=await r.json();assert.equal(r.status,status,path+' '+JSON.stringify(j));console.log('PASS '+path+' '+status);return j}
+function resetLimit(){db.prepare('DELETE FROM login_attempts').run()}
+function codeFor(s){let val=0,bits=0,out=[];for(const x of s){val=(val<<5)|'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(x);bits+=5;if(bits>=8){out.push((val>>>(bits-8))&255);bits-=8}}const b=Buffer.alloc(8);b.writeBigUInt64BE(BigInt(Math.floor(Date.now()/30000)));const h=createHmac('sha1',Buffer.from(out)).update(b).digest(),i=h.at(-1)&15;return String((h.readUInt32BE(i)&0x7fffffff)%1000000).padStart(6,'0')}
+// Test-only encoder for a synthetic ES256 authenticator; production verification uses SimpleWebAuthn.
+function head(major,n){if(n<24)return Buffer.from([major*32+n]);if(n<256)return Buffer.from([major*32+24,n]);if(n<65536){const b=Buffer.alloc(3);b[0]=major*32+25;b.writeUInt16BE(n,1);return b}throw Error('test fixture too large')}
+function cbor(x){if(Number.isInteger(x))return x>=0?head(0,x):head(1,-1-x);if(Buffer.isBuffer(x))return Buffer.concat([head(2,x.length),x]);if(typeof x==='string'){const b=Buffer.from(x);return Buffer.concat([head(3,b.length),b])}if(x instanceof Map)return Buffer.concat([head(5,x.size),...[...x].flatMap(([k,v])=>[cbor(k),cbor(v)])]);throw Error('test CBOR type')}
+const pair=generateKeyPairSync('ec',{namedCurve:'prime256v1'}),jwk=pair.publicKey.export({format:'jwk'}),id=randomBytes(32);
+const cose=cbor(new Map([[1,2],[3,-7],[-1,1],[-2,Buffer.from(jwk.x,'base64url')],[-3,Buffer.from(jwk.y,'base64url')]]));
+function client(type,challenge,orig=origin){return Buffer.from(JSON.stringify({type,challenge,origin:orig,crossOrigin:false}))}
+function dataHead(flags,count){const c=Buffer.alloc(4);c.writeUInt32BE(count);return Buffer.concat([hash(rp),Buffer.from([flags]),c])}
+function registration(options,flags=0x45){const size=Buffer.alloc(2);size.writeUInt16BE(id.length);const auth=Buffer.concat([dataHead(flags,0),Buffer.alloc(16),size,id,cose]);return {id:b64(id),rawId:b64(id),type:'public-key',response:{clientDataJSON:b64(client('webauthn.create',options.challenge)),attestationObject:b64(cbor(new Map([['fmt','none'],['attStmt',new Map()],['authData',auth]]))),transports:['internal']},clientExtensionResults:{}}}
+function assertion(options,{flags=5,count=1,orig=origin,badSig=false,wrongChallenge=false}={}){const ad=dataHead(flags,count),cd=client('webauthn.get',wrongChallenge?'wrong':options.challenge,orig),sig=sign('sha256',Buffer.concat([ad,hash(cd)]),pair.privateKey);if(badSig)sig[sig.length-1]^=1;return {id:b64(id),rawId:b64(id),type:'public-key',response:{clientDataJSON:b64(cd),authenticatorData:b64(ad),signature:b64(sig)},clientExtensionResults:{}}}
+let v=(await call('setup',null,{password:'fixture-bootstrap',newPassword:viewerPassword,adminPassword})).token;
+const p=await call('admin',v,{password:adminPassword}),e=await call('mfa/enroll/start',v,{challenge:p.challenge,mode:'enroll',activationCode:activation}),m=await call('mfa/enroll/finish',v,{challenge:e.challenge,code:codeFor(e.setupKey)});
+v=m.viewerToken;const a=m.token;
+let opt=await call('passkey/register/options',a,{});await call('passkey/register/verify',a,{challenge:opt.challenge,credential:registration(opt.options,0x41)},401);
+opt=await call('passkey/register/options',a,{});const rr=await call('passkey/register/verify',a,{challenge:opt.challenge,credential:registration(opt.options)});assert.equal(rr.verified,true);
+await call('passkey/register/verify',a,{challenge:opt.challenge,credential:registration(opt.options)},401);
+resetLimit();
+for(const opts of [{orig:'https://example.invalid'},{flags:1},{badSig:true},{wrongChallenge:true}]){opt=await call('passkey/login/options',v,{});await call('passkey/login/verify',v,{challenge:opt.challenge,credential:assertion(opt.options,opts)},401)}
+opt=await call('passkey/login/options',v,{});const login=await call('passkey/login/verify',v,{challenge:opt.challenge,credential:assertion(opt.options,{count:1})});assert.equal(login.role,'admin');await call('catalog',login.token,undefined,200,'GET');
+await call('passkey/login/verify',v,{challenge:opt.challenge,credential:assertion(opt.options,{count:1})},401);
+opt=await call('passkey/login/options',v,{});await call('passkey/login/verify',v,{challenge:opt.challenge,credential:assertion(opt.options,{count:1})},401);
+resetLimit();await call('passkey/remove',login.token,{id:b64(id)});await call('catalog',login.token,undefined,401,'GET');v=(await call('login',null,{password:viewerPassword})).token;await call('passkey/login/options',v,{},404);
+console.log('PASS actual SimpleWebAuthn signature, origin, UV, nonce, counter, removal tests.');
