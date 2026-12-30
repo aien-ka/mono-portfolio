@@ -5,7 +5,7 @@ function workStatus(w){return workPublicCopy(w.id)?(w.status==='published'?'公�
 function workBadge(w){return '<span class="badge '+(workPublicCopy(w.id)?'live':'')+'">'+esc(workStatus(w))+'</span>'}
 function workActions(w,existing){
  const pub=workPublicCopy(w.id);
- return '<div class="work-publish-state"><span>'+esc(workStatus(w))+'</span>'+ (pub?'<button class="secondary" data-action="work-preview-live">公開版を確認</button>':'')+'</div>'+workRecoveryMarkup();
+ return '<div class="work-publish-state"><span>'+esc(workStatus(w))+'</span>'+ (pub?'<button class="secondary" data-action="work-preview-live">公開版を確認</button>':'')+'</div>'+workRecoveryMarkup()+uxRequiredMarkup();
 }
 function workManagePanel(w,existing){
  if(!existing)return '';const pub=workPublicCopy(w.id);
@@ -19,12 +19,12 @@ async function workCommit(action,extra={}){
 }
 async function workSave(status){
  if(uploading||!draft)return;syncEdit();
- if(editingImages.some(x=>!x.image)){$('#save-error').textContent='未登録の詳細画像を選択または削除してください。';return}
- const msg=validation(draft);if(msg){$('#save-error').textContent=msg;return}
+ if(editingImages.some(x=>!x.image)){uxValidationError('未登録の詳細画像を選択または削除してください。');return}
+ const msg=validation(draft);if(msg){uxValidationError(msg);return}
  const copy=clone(draft);copy.title=copy.title.trim();
  const controls=[...app.querySelectorAll('input:not(:disabled),textarea:not(:disabled),select:not(:disabled),button:not(:disabled)')];controls.forEach(x=>x.disabled=true);
  try{await workRecoveryBeforeCommit();await workCommit(status==='published'?'publish':'save',{work:copy});dirty=false;await workRecoveryAfterCommit();draft=null;renderAdmin();notify(status==='published'?'公開しました':workPublicCopy(copy.id)?'下書きを保存しました。公開版は変更されません。':'下書きを保存しました')}
- catch(ex){$('#save-error').textContent=ex.message||'保存できませんでした。';workRecoveryMark()}finally{controls.forEach(x=>x.disabled=false)}
+ catch(ex){uxValidationError(ex.message||'保存できませんでした。');workRecoveryMark()}finally{controls.forEach(x=>x.disabled=false)}
 }
 async function workManage(action){
  if(uploading||saving||sortMode||!draft)return;
