@@ -15,6 +15,7 @@ jobs:
           node-version: 24
       - run: npm ci --prefix c-test/backend --ignore-scripts
       - run: npm audit --prefix c-test/backend --audit-level=high
+      - run: node c-test/backend/tests/kdf-runtime.test.mjs
       - run: node c-test/backend/tests/image-validation.test.mjs
       - run: node c-test/backend/tests/editor-auth.test.mjs
       - run: node c-test/backend/tests/editor-passkey.test.mjs
