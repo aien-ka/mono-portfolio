@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import worker from '../editor-worker.mjs';
 const db=new DatabaseSync(':memory:');
-for(const f of ['0000_initial.sql','0001_sessions.sql','0002_mfa.sql','0003_security_notifications.sql','0004_editor_sessions.sql'])db.exec(fs.readFileSync(new URL('../'+f,import.meta.url),'utf8'));
+for(const f of ['0000_initial.sql','0001_sessions.sql','0002_mfa.sql','0003_security_notifications.sql','0004_editor_sessions.sql','0007_work_publications.sql'])db.exec(fs.readFileSync(new URL('../'+f,import.meta.url),'utf8'));
 function prepare(sql){let args=[];return {bind(...v){args=v;return this},async first(){return db.prepare(sql).get(...args)},async run(){const r=db.prepare(sql).run(...args);return {meta:{changes:Number(r.changes)}}},async all(){return {results:db.prepare(sql).all(...args)}}}}
 const activation=randomBytes(32).toString('hex'),env={BOOTSTRAP_PASSWORD:randomBytes(32).toString('hex'),EDITOR_ORIGIN:'https://editor.example.test',EDITOR_ADMIN_EMAIL:'admin@example.test',PORTFOLIO_EDITOR_ENABLED:'1',PASSWORD_PEPPER:'fixture-pepper',SESSION_SECRET:'fixture-key',MFA_ENCRYPTION_KEY:randomBytes(32).toString('base64url'),MFA_BOOTSTRAP_CODE:activation,PASSKEY_ENABLED:'1',DB:{prepare,batch:async ss=>Promise.all(ss.map(s=>s.all()))},BUCKET:{}};
 const adminPassword='fixture-admin-password-32',viewerPassword='fixture-viewer-password-32',origin='https://editor.example.test',rp='editor.example.test';
