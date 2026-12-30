@@ -17,6 +17,7 @@ function applyCmsView(a){
  a=replaceOne(a,"if(!['home','about','contact'].includes(view))return;","if(!cmsKnown(view)&&view!=='missing')return;");
  a=replaceOne(a,"function menuMarkup(){const current=urlState().page;return '<dialog id=\"site-menu\" class=\"site-menu\" aria-label=\"サイトメニュー\"><div class=\"menu-frame\"><header class=\"menu-header\"><button class=\"logo menu-logo\" data-action=\"home\" aria-label=\"WORKS ホーム\">WORKS</button><button type=\"button\" class=\"menu-close\" data-action=\"menu-close\" aria-label=\"メニューを閉じる\"></button></header><nav class=\"menu-main\" aria-label=\"サイトメニュー\">'+[['home','WORKS'],['about','ABOUT'],['contact','CONTACT']].map(([k,label])=>'<button class=\"menu-link\" data-action=\"page-'+k+'\" '+(current===k?'aria-current=\"page\"':'')+'>'+label+'</button>').join('')+'<a class=\"menu-link\" href=\"'+esc(safeURL(pageSettings.shop)||PAGE_DEFAULTS.shop)+'\" data-shop-link>SHOP</a></nav><div class=\"menu-controls\"><button data-action=\"manage\">作品管理</button><button data-action=\"logout\">ログアウト</button></div></div></dialog>'}\n","function menuMarkup(){const current=urlState().page;return '<dialog id=\"site-menu\" class=\"site-menu\" aria-label=\"サイトメニュー\"><div class=\"menu-frame\"><header class=\"menu-header\"><button class=\"logo menu-logo\" data-action=\"home\" aria-label=\"WORKS ホーム\">WORKS</button><button type=\"button\" class=\"menu-close\" data-action=\"menu-close\" aria-label=\"メニューを閉じる\"></button></header><nav class=\"menu-main\" aria-label=\"サイトメニュー\">'+cmsMenuLinks(current)+'</nav><div class=\"menu-controls\"><button data-action=\"manage\">作品管理</button><button data-action=\"logout\">ログアウト</button></div></div></dialog>'}\n");
  a=replaceOne(a,"function renderInfoPage(page){view=page;menu=false;const body=page==='about'?aboutMarkup():'<section class=\"info-section contact-section\"><p>お仕事のご依頼・お問い合わせ</p><a class=\"email-link\" href=\"mailto:'+esc(pageSettings.email)+'\">'+esc(pageSettings.email)+'</a><a class=\"instagram-link\" href=\"'+esc(safeURL(pageSettings.instagram)||PAGE_DEFAULTS.instagram)+'\" aria-label=\"Instagram\"><span class=\"instagram-camera\" aria-hidden=\"true\"><span></span></span></a></section>';app.innerHTML='<section class=\"shell home-shell info-shell\">'+publicHeader()+menuMarkup()+'<div class=\"info-content\"><h1>'+page.toUpperCase()+'</h1>'+body+'</div></section>'}","function renderInfoPage(page){view=cmsKnown(page)?page:'missing';menu=false;const p=cmsPage(page),body=cmsPageBody(page,p);app.innerHTML='<section class=\"shell home-shell info-shell\">'+publicHeader()+menuMarkup()+'<div class=\"info-content\"><h1>'+esc(p?.title||(['about','contact'].includes(page)?page.toUpperCase():'NOT FOUND'))+'</h1>'+body+'</div></section>'}");
+ a=replaceOne(a,'<span class="copyright">© YUKI OYAMA</span>','<span class="copyright">'+ "'+esc(cmsCopyright())+'" +'</span>');
  return a;
 }
 function compilePublic(){
@@ -29,7 +30,10 @@ function compilePublic(){
  async function dbRead(){const r=await api('/catalog'),c=await r.json();if(c.role!=='public'||!Array.isArray(c.works))throw Error('公開APIの接続を確認してください。');const list=splitCatalog(c.works.filter(w=>w?.status==='published'));cmsSetPublic(await (await api('/cms')).json());return list}
  `;
  const render=applyCmsView(section("function loadAsset(","function setMeta(").replace("||!viewerToken","")+section("function thumbMarkup(","async function finishAdminLogin("));
- const clean=replaceOne(render,'<div class="menu-controls"><button data-action="manage">作品管理</button><button data-action="logout">ログアウト</button></div>','');
+ let clean=replaceOne(render,'<div class="menu-controls"><button data-action="manage">作品管理</button><button data-action="logout">ログアウト</button></div>','');
+ clean=replaceOne(clean,"function renderHome(){","function renderHome(){cmsBrowserTitle();");
+ clean=replaceOne(clean,"history[push?'pushState':'replaceState']({portfolioModal:!!id&&push},'',u)","history[push?'pushState':'replaceState']({portfolioModal:!!id&&push},'',u);cmsBrowserTitle()");
+ clean=replaceOne(clean,"window.addEventListener('popstate',()=>{","window.addEventListener('popstate',()=>{cmsBrowserTitle();");
  const events=`app.addEventListener('click',e=>{
  if(e.target.closest('[data-shop-link]')&&menu){setMenu(false);return}const button=e.target.closest('button');if(!button||button.disabled)return;const a=button.dataset.action;
  if(button.dataset.tag){menu=false;tag=button.dataset.tag;limit=10;writeRoute();renderHome();return}if(button.dataset.work){const w=works.find(x=>x.id===button.dataset.work&&x.status==='published');if(w)detail(w,false,button);return}
@@ -68,7 +72,7 @@ function compileEditor(){
  a=replaceOne(a,"<h1>作品管理</h1>'+(sorting?","<h1>作品管理</h1>'+(sorting?");
  a=replaceOne(a,"+'</header>'+(sorting?","+'</header>'+(sorting?'':cmsTabs('works'))+(sorting?");
  a=replaceOne(a,"+uploadPicker('batch-file','＋ 画像をまとめて追加',true)+","+uploadPicker('batch-file','＋ 画像をまとめて追加',true)+'<button class=\"secondary cms-full\" data-action=\"cms-work-media\">メディアから選択</button>'+");
- a=replaceOne(a,"case 'settings':if(admin)renderSettings();break;","case 'settings':case 'cms-pages':await cmsOpen('pages');break;case 'cms-menu':await cmsOpen('menu');break;case 'cms-media':await cmsOpenMedia();break;case 'cms-works':if(cmsLeave())renderAdmin();break;case 'cms-route':navigatePage(button.dataset.page);break;");
+ a=replaceOne(a,"case 'settings':if(admin)renderSettings();break;","case 'settings':case 'cms-pages':await cmsOpen('pages');break;case 'cms-menu':await cmsOpen('menu');break;case 'cms-media':await cmsOpenMedia();break;case 'cms-site':await cmsOpen('settings');break;case 'cms-works':if(cmsLeave())renderAdmin();break;case 'cms-route':navigatePage(button.dataset.page);break;");
  a=replaceOne(a,"case 'logout':button.disabled=true;","case 'logout':if(view.startsWith('cms-')&&!cmsLeave())break;button.disabled=true;");
  a=replaceOne(a,"clearLogin();draft=null;menu=false;gate()","clearLogin();workPublished=[];cmsModel=null;cmsEditing=null;cmsMenuDraft=null;cmsSetPublic(null);draft=null;menu=false;gate()");
  a=replaceOne(a,"const r=await apiJSON('/catalog',{method:'PUT',data:{revision,works:payload}});revision=r.revision","throw Error('旧形式の一括更新は使用できません。')");
@@ -86,6 +90,7 @@ function compileEditor(){
  a=replaceOne(a,"selectedItem=null;setView('edit');renderEditor()","selectedItem=null;workRecoveryBegin(draft);setView('edit');renderEditor()");
  a=replaceOne(a,"case 'cancel-edit':if(!uploading&&!sortMode&&(!dirty||confirm('未保存の変更を破棄して管理画面に戻りますか？'))){draft=null;renderAdmin()}break;","case 'cancel-edit':await workRecoveryLeave();break;case 'work-recovery-list':await workShowRecoveryList();break;case 'work-recovery-now':await workRecoveryFlush();break;");
  a=replaceOne(a,"<button class=\"primary admin-add\" data-action=\"new\">＋ 作品を追加</button>","<button class=\"primary admin-add\" data-action=\"new\">＋ 作品を追加</button><button class=\"secondary cms-full work-recovery-list\" data-action=\"work-recovery-list\">編集中データの復旧</button>");
+ a=replaceOne(a,"+creditsEditor()+","+creditsEditor()+cmsWorkSEOFields()+");
  a=a.replaceAll('dirty=true;','dirty=true;workRecoveryMark();');
  a=replaceOne(a,"workPublished=[];cmsModel=null;","workRecoveryReset();workPublished=[];cmsModel=null;");
  return a.replaceAll('viewerToken','pendingToken')+'\n'+cmsEditor+'\n'+workEditor;
@@ -94,7 +99,8 @@ await fs.mkdir(outRoot,{recursive:true});
 for(const name of role==='all'?['public','editor']:[role]){
  const dir=path.join(outRoot,name);await fs.mkdir(dir);await fs.mkdir(path.join(dir,'assets'));
  const output=name==='public'?compilePublic():compileEditor();
- const page=replaceOne(html,'app.js?v=p0-stage4','app.js?v=cms-v4');
+ let page=replaceOne(html,'app.js?v=p0-stage4','app.js?v=cms-v5');
+ if(name==='public'){page=replaceOne(page,'<meta name="robots" content="noindex,nofollow">','');page=replaceOne(page,'<title>WORKS — Portfolio</title>','<!-- portfolio-public-head --><meta name="robots" content="noindex,nofollow"><title>WORKS — Portfolio</title>')}
  await fs.writeFile(path.join(dir,'index.html'),name==='public'?page.replace(/<script src="vendor\/qrcode\.js[^"]*" defer><\/script>\n/,''):page);
  await fs.writeFile(path.join(dir,'app.js'),output);
  await fs.writeFile(path.join(dir,'style.css'),css.replaceAll("../c/artwork.webp","assets/artwork.webp").replaceAll("../c/archive-artwork.webp","assets/archive-artwork.webp")+'\n'+cmsStyle+(name==='editor'?'\n'+cmsEditorStyle:''));
