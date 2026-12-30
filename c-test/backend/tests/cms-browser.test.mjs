@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
-import {readFileSync} from 'node:fs';
+import {readFileSync,mkdirSync} from 'node:fs';
 import {randomBytes,createHmac} from 'node:crypto';
 import {chromium,webkit} from 'playwright';
 import {createEditorPages} from '../pages-editor.mjs';
@@ -55,13 +55,16 @@ const asset='11111111-1111-1111-1111-111111111111';db.prepare('INSERT INTO asset
 await click('[data-action="cms-media"]');await heading('メディア管理');await click('[data-cms-action="media-meta"]');await page.locator('#media-name').fill('Shared poster');await page.locator('#media-alt').fill('Poster');await click('[data-ops="save-media"]');await page.getByText('Shared poster',{exact:true}).waitFor();
 await click('[data-action="cms-pages"]');await page.getByRole('button',{name:/NEWS/}).click();await page.locator('#cms-add-type').selectOption('image');await click('[data-cms-action="add-block"]');await click('[data-cms-action="pick-image"]');await click('[data-ops="pick"]');assert.equal(await page.locator('[data-cms-block="2"][data-key="alt"]').inputValue(),'Poster');await click('[data-cms-action="save"]');await heading('ページ管理');
 await click('[data-action="cms-media"]');await heading('メディア管理');for(const width of [320,375,390,440]){await page.setViewportSize({width,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'media width '+width)}
-await click('[data-action="cms-works"]');await heading('作品管理');await click('[data-action="new"]');await heading('作品を追加');await click('[data-action="cms-work-media"]');await click('[data-ops="pick"]');await page.locator('.image-tap[aria-pressed="true"]').waitFor();assert.equal(await page.locator('.image-tap img').getAttribute('data-asset'),asset);
+await click('[data-action="cms-works"]');await heading('作品管理');await click('[data-action="new"]');await heading('作品を追加');
+assert.equal(await page.locator('[data-ux-jump][data-ready="false"]').count(),3);await click('[data-ux-jump="title"]');assert(await page.locator('[data-field="title"]').evaluate(el=>el===document.activeElement));
+for(const width of [320,375,390,440,1280]){await page.setViewportSize({width,height:844});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'work editor width '+width)}await page.setViewportSize({width:390,height:844});
+await click('[data-action="publish"]');await page.locator('#save-error').filter({hasText:'作品名を入力してください。'}).waitFor();await click('[data-action="cms-work-media"]');await click('[data-ops="pick"]');await page.locator('.image-tap[aria-pressed="true"]').waitFor();assert.equal(await page.locator('.image-tap img').getAttribute('data-asset'),asset);
 
-await page.locator('[data-field="title"]').fill('Public poster');await page.locator('[data-choice="graphic"]').check();await click('[data-action="publish"]');await heading('作品管理');
+await page.locator('[data-field="title"]').fill('Public poster');await page.locator('[data-choice="graphic"]').check();assert.equal(await page.locator('[data-ux-jump][data-ready="true"]').count(),3);mkdirSync('cms-ux-screens',{recursive:true});await page.screenshot({path:'cms-ux-screens/'+mode+'-work-editor-390.png',fullPage:true});await click('[data-action="publish"]');await heading('作品管理');
 const publicCatalog=()=>viewer.evaluate(async()=>await (await fetch('/api/catalog')).json());
 assert.equal((await publicCatalog()).works[0].title,'Public poster');
 await page.getByRole('button',{name:/Public poster/}).click();await heading('作品を編集');
-await page.locator('[data-field="title"]').fill('Edited poster draft');await click('[data-action="save-draft"]');await heading('作品管理');await page.getByText('公開中・変更未反映',{exact:true}).waitFor();
+await page.locator('[data-field="title"]').fill('Edited poster draft');await click('[data-action="save-draft"]');await heading('作品管理');await page.getByText('公開中・変更未反映',{exact:true}).waitFor();await click('[data-ux-filter="changed"]');assert.equal(await page.locator('#work-list .admin-row:not([hidden])').count(),1);await click('[data-ux-filter="draft"]');assert.equal(await page.locator('#work-list .admin-row:not([hidden])').count(),0);await click('[data-ux-filter="all"]');await page.locator('#ux-work-search').fill('nonexistent');assert(await page.locator('#ux-work-empty').isVisible());await click('[data-ux-action="clear-search"]');await page.getByRole('button',{name:/Edited poster draft/}).waitFor();
 assert.equal((await publicCatalog()).works[0].title,'Public poster');
 await page.getByRole('button',{name:/Edited poster draft/}).click();await click('[data-action="work-preview-live"]');await page.getByText('Public poster',{exact:true}).waitFor();await page.locator('dialog .close').click();
 await click('[data-action="publish"]');await heading('作品管理');assert.equal((await publicCatalog()).works[0].title,'Edited poster draft');
@@ -115,6 +118,18 @@ await page.getByText('ファイルの検証が完了しました。',{exact:true
 db.prepare('DELETE FROM assets WHERE id=?').run(detached);const assetsBefore=db.prepare('SELECT COUNT(*) n FROM assets').get().n;
 page.once('dialog',d=>d.accept());await click('#backup-restore');try{await page.getByText(/復元完了：作品/).waitFor()}catch(e){console.error('Backup UI status:',await page.locator('#backup-status').textContent());throw e}
 assert.equal(db.prepare('SELECT COUNT(*) n FROM assets').get().n,assetsBefore+1);assert.deepEqual(db.prepare('SELECT published_payload,publication_revision FROM catalog WHERE id=1').get(),beforeBackup);assert.deepEqual(db.prepare('SELECT published_json FROM cms_state WHERE id=1').get(),beforeCMS);
+// Run UX-specific checks with illustrative fixture content, never production data.
+await click('[data-action="cms-site"]');await click('[data-ux-action="tools"]');await heading('運用・認証');
+assert.equal(await page.locator('[data-action="passkey-register"]').count(),1);assert.equal(await page.locator('[data-action="passkey-manage"]').count(),1);assert.equal(await page.locator('[data-action="recovery-rotate"]').count(),1);
+await page.screenshot({path:'cms-ux-screens/'+mode+'-operations-390.png',fullPage:true});
+await click('[data-action="cms-works"]');
+await page.evaluate(async()=>{const samples=[['fixture-a','Paper studies','editorial','a','#e5dbce'],['fixture-b','Blue type','graphic','b','#d9e0e7'],['fixture-c','Objects & forms','packaging','c','#dce1d8']].map(([id,title,tag,art,paper])=>({id,title,client:'Fixture studio',tags:[tag],thumb:{art,paper},status:'draft',blocks:[]}));await workCommit('import',{works:samples});renderAdmin()});
+await page.locator('#ux-work-search').fill('ｐａｐｅｒ');assert.equal(await page.locator('#work-list .admin-row:not([hidden])').count(),1);await click('[data-ux-action="clear-search"]');
+await page.locator('#ux-work-search').fill('Fixture studio');assert.equal(await page.locator('#work-list .admin-row:not([hidden])').count(),3);
+await click('[data-action="work-sort-start"]');assert.equal(await page.locator('#work-list .admin-row').count(),5);assert.equal(await page.locator('#ux-work-search').count(),0);await click('[data-action="work-sort-cancel"]');
+for(const width of [320,375,390,440,1280]){await page.setViewportSize({width,height:844});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'work list width '+width);assert(await page.locator('[data-action="new"]').evaluate(el=>el.getBoundingClientRect().height>=44));if(width===390||width===1280)await page.screenshot({path:'cms-ux-screens/'+mode+'-works-'+width+'.png',fullPage:true})}
+await page.setViewportSize({width:390,height:844});await click('[data-action="cms-pages"]');await heading('ページ管理');await page.screenshot({path:'cms-ux-screens/'+mode+'-pages-390.png',fullPage:true});
+console.log('PASS '+mode+' work search, status filters, complete reorder list, validation, required state and responsive layout');
 console.log('PASS '+mode+' backup round trip, corrupted archive rejection and public snapshot isolation');
 console.log('PASS '+mode+' site settings, draft isolation, SEO, OG images, page and work metadata');
 console.log('PASS '+mode+' work recovery, failure retry, re-login, image order, cover, caption and cleanup');
