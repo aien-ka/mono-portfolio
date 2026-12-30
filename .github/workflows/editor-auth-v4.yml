@@ -18,3 +18,6 @@ jobs:
       - run: node c-test/backend/tests/editor-passkey.test.mjs
       - run: node c-test/build-split.mjs editor
       - run: node --check c-test/dist/editor/app.js
+      - run: npx --prefix c-test/backend playwright install --with-deps chromium webkit
+      - run: node c-test/backend/tests/editor-browser.test.mjs chromium
+      - run: node c-test/backend/tests/editor-browser.test.mjs webkit
