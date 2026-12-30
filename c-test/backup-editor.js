@@ -57,7 +57,7 @@ async function backupRestore(){
   backupStatus('画像を復元中 '+(i+1)+' / '+m.assets.length);
   let id=a.id,reuse=false;
   try{const existing=await (await api('/assets/'+id)).blob();reuse=existing.type===a.mime&&existing.size===a.size&&await backupHash(existing)===a.sha256}catch(e){if(e.status!==404)throw e}
-  if(!reuse){const blob=backupFile.slice(a.offset,a.offset+a.size,a.mime);id=(await apiJSON('/upload',{method:'POST',raw:blob,mime:a.mime})).asset}
+  if(!reuse){const blob=backupFile.slice(a.offset,a.offset+a.size,a.mime);id=(await apiJSON('/upload',{method:'POST',raw:await blob.arrayBuffer(),mime:a.mime})).asset}
   map.set(a.id,id);media.push({id,name:a.name,alt:a.alt,archived:a.archived});
  }
  const remap=id=>{if(!map.has(id))throw Error('バックアップに必要な画像が不足しています。');return map.get(id)};
