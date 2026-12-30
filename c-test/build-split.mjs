@@ -7,28 +7,37 @@ const {build}=require('esbuild');
 const role=process.argv[2]||'all',outRoot=path.resolve(process.argv[3]||path.join(front,'dist'));
 if(!['public','editor','all'].includes(role))throw Error('Usage: node c-test/build-split.mjs [public|editor|all] [new-output-root]');
 const source=await fs.readFile(path.join(front,'app.js'),'utf8'),html=await fs.readFile(path.join(front,'index.html'),'utf8'),css=await fs.readFile(path.join(front,'style.css'),'utf8');
+const cmsView=await fs.readFile(path.join(front,'cms-view.js'),'utf8'),cmsEditor=await fs.readFile(path.join(front,'cms-editor.js'),'utf8'),cmsStyle=await fs.readFile(path.join(front,'cms-view.css'),'utf8'),cmsEditorStyle=await fs.readFile(path.join(front,'cms-editor.css'),'utf8');
 function section(start,end){const a=source.indexOf(start),b=source.indexOf(end,a+start.length);if(a<0||b<a)throw Error('Shared source changed: '+start);return source.slice(a,b)}
 function replaceOne(s,a,b){if(s.split(a).length!==2)throw Error('Expected exactly one match: '+a);return s.replace(a,b)}
+function applyCmsView(a){
+ a=replaceOne(a,"const page=['about','contact'].includes(p.get('page'))?p.get('page'):'home';","const requested=p.get('page'),page=requested&&requested!=='home'?requested:'home';");
+ a=replaceOne(a,"if(!['home','about','contact'].includes(page))return;","if(!cmsKnown(page))return;");
+ a=replaceOne(a,"if(!['home','about','contact'].includes(view))return;","if(!cmsKnown(view)&&view!=='missing')return;");
+ a=replaceOne(a,"function menuMarkup(){const current=urlState().page;return '<dialog id=\"site-menu\" class=\"site-menu\" aria-label=\"サイトメニュー\"><div class=\"menu-frame\"><header class=\"menu-header\"><button class=\"logo menu-logo\" data-action=\"home\" aria-label=\"WORKS ホーム\">WORKS</button><button type=\"button\" class=\"menu-close\" data-action=\"menu-close\" aria-label=\"メニューを閉じる\"></button></header><nav class=\"menu-main\" aria-label=\"サイトメニュー\">'+[['home','WORKS'],['about','ABOUT'],['contact','CONTACT']].map(([k,label])=>'<button class=\"menu-link\" data-action=\"page-'+k+'\" '+(current===k?'aria-current=\"page\"':'')+'>'+label+'</button>').join('')+'<a class=\"menu-link\" href=\"'+esc(safeURL(pageSettings.shop)||PAGE_DEFAULTS.shop)+'\" data-shop-link>SHOP</a></nav><div class=\"menu-controls\"><button data-action=\"manage\">作品管理</button><button data-action=\"logout\">ログアウト</button></div></div></dialog>'}\n","function menuMarkup(){const current=urlState().page;return '<dialog id=\"site-menu\" class=\"site-menu\" aria-label=\"サイトメニュー\"><div class=\"menu-frame\"><header class=\"menu-header\"><button class=\"logo menu-logo\" data-action=\"home\" aria-label=\"WORKS ホーム\">WORKS</button><button type=\"button\" class=\"menu-close\" data-action=\"menu-close\" aria-label=\"メニューを閉じる\"></button></header><nav class=\"menu-main\" aria-label=\"サイトメニュー\">'+cmsMenuLinks(current)+'</nav><div class=\"menu-controls\"><button data-action=\"manage\">作品管理</button><button data-action=\"logout\">ログアウト</button></div></div></dialog>'}\n");
+ a=replaceOne(a,"function renderInfoPage(page){view=page;menu=false;const body=page==='about'?aboutMarkup():'<section class=\"info-section contact-section\"><p>お仕事のご依頼・お問い合わせ</p><a class=\"email-link\" href=\"mailto:'+esc(pageSettings.email)+'\">'+esc(pageSettings.email)+'</a><a class=\"instagram-link\" href=\"'+esc(safeURL(pageSettings.instagram)||PAGE_DEFAULTS.instagram)+'\" aria-label=\"Instagram\"><span class=\"instagram-camera\" aria-hidden=\"true\"><span></span></span></a></section>';app.innerHTML='<section class=\"shell home-shell info-shell\">'+publicHeader()+menuMarkup()+'<div class=\"info-content\"><h1>'+page.toUpperCase()+'</h1>'+body+'</div></section>'}","function renderInfoPage(page){view=cmsKnown(page)?page:'missing';menu=false;const p=cmsPage(page),body=cmsPageBody(page,p);app.innerHTML='<section class=\"shell home-shell info-shell\">'+publicHeader()+menuMarkup()+'<div class=\"info-content\"><h1>'+esc(p?.title||(['about','contact'].includes(page)?page.toUpperCase():'NOT FOUND'))+'</h1>'+body+'</div></section>'}");
+ return a;
+}
 function compilePublic(){
  const head=section("'use strict';","const API=")+"const API=location.origin+'/api';\n"+section("const esc=","let works=")+"let works=[],tag='all',view='loading',menu=false,toastTimer,limit=10,routeClosing=false;\n"+section("let assetCache=","function createPageRecord(")+section("function splitCatalog(","async function savePageSettings(");
  const read=`async function api(path){
-  if(path!=='/catalog'&&!/^\\/assets\\/[a-f0-9-]{36}$/.test(path))throw Error('公開API以外は使用できません。');
+  if(path!=='/catalog'&&path!=='/cms'&&!/^\\/assets\\/[a-f0-9-]{36}$/.test(path))throw Error('公開API以外は使用できません。');
   const r=await fetch(API+path,{method:'GET',cache:'no-store',credentials:'omit',redirect:'error'});
   if(!r.ok)throw Error('作品を読み込めませんでした。');return r;
  }
- async function dbRead(){const r=await api('/catalog'),c=await r.json();if(c.role!=='public'||!Array.isArray(c.works))throw Error('公開APIの接続を確認してください。');return splitCatalog(c.works.filter(w=>w?.status==='published'))}
+ async function dbRead(){const r=await api('/catalog'),c=await r.json();if(c.role!=='public'||!Array.isArray(c.works))throw Error('公開APIの接続を確認してください。');const list=splitCatalog(c.works.filter(w=>w?.status==='published'));cmsSetPublic(await (await api('/cms')).json());return list}
  `;
- const render=section("function loadAsset(","function setMeta(").replace("||!viewerToken","")+section("function thumbMarkup(","async function finishAdminLogin(");
+ const render=applyCmsView(section("function loadAsset(","function setMeta(").replace("||!viewerToken","")+section("function thumbMarkup(","async function finishAdminLogin("));
  const clean=replaceOne(render,'<div class="menu-controls"><button data-action="manage">作品管理</button><button data-action="logout">ログアウト</button></div>','');
  const events=`app.addEventListener('click',e=>{
  if(e.target.closest('[data-shop-link]')&&menu){setMenu(false);return}const button=e.target.closest('button');if(!button||button.disabled)return;const a=button.dataset.action;
  if(button.dataset.tag){menu=false;tag=button.dataset.tag;limit=10;writeRoute();renderHome();return}if(button.dataset.work){const w=works.find(x=>x.id===button.dataset.work&&x.status==='published');if(w)detail(w,false,button);return}
- switch(a){case 'home-page-top':window.scrollTo(0,0);break;case 'home':if(menu)setMenu(false);navigatePage('home',{reset:true});break;case 'more':{const y=window.scrollY;limit+=10;renderHome();window.scrollTo(0,y);break}case 'menu':setMenu(!menu);break;case 'menu-close':setMenu(false);break;case 'page-home':case 'page-about':case 'page-contact':navigatePage(a.slice(5));break;case 'retry-public':startPublic();break}
+ switch(a){case 'home-page-top':window.scrollTo(0,0);break;case 'home':if(menu)setMenu(false);navigatePage('home',{reset:true});break;case 'more':{const y=window.scrollY;limit+=10;renderHome();window.scrollTo(0,y);break}case 'menu':setMenu(!menu);break;case 'menu-close':setMenu(false);break;case 'page-home':case 'page-about':case 'page-contact':navigatePage(a.slice(5));break;case 'cms-route':navigatePage(button.dataset.page);break;case 'retry-public':startPublic();break}
  });
  async function startPublic(){view='loading';app.innerHTML='<div class="loading">Loading…</div>';try{works=await dbRead();renderHome()}catch{app.innerHTML='<section class="shell"><p>作品を読み込めませんでした。</p><button class="secondary" type="button" data-action="retry-public">再読み込み</button></section>'}}
  startPublic();
  `;
- const result=head+read+clean+events;
+ const result=head+cmsView+read+clean+events;
  if(/sessionStorage|localStorage|adminToken|viewerToken|data-action="manage"|data-action="logout"|\/mfa\/|\/upload|\/login|\/passkey\//.test(result))throw Error('Public bundle contains restricted operation');
  return result;
 }
@@ -53,16 +62,23 @@ function compileEditor(){
  a=replaceOne(a,"(async()=>{if(viewerToken){try{works=await dbRead();renderHome();return}catch(ex){clearLogin();gate();notify(ex.message);return}}gate()})();","gate();");
  a=replaceOne(a,"const tokens=[...new Set([adminToken,viewerToken].filter(Boolean))]","const tokens=[adminToken].filter(Boolean)");
  a=replaceOne(a,"const c=await apiJSON('/catalog');revision=c.revision;","const c=await apiJSON('/catalog');if(c.role!=='admin')throw Error('管理者権限が必要です。');revision=c.revision;");
- return a.replaceAll('viewerToken','pendingToken');
+ a=applyCmsView(a);
+ a=replaceOne(a,"const TAGS=['graphic','logo','web','editorial','goods','packaging'];","const TAGS=['graphic','logo','web','editorial','goods','packaging'];\n"+cmsView);
+ a=replaceOne(a,"<h1>作品管理</h1>'+(sorting?","<h1>作品管理</h1>'+(sorting?");
+ a=replaceOne(a,"+'</header>'+(sorting?","+'</header>'+(sorting?'':cmsTabs('works'))+(sorting?");
+ a=replaceOne(a,"case 'settings':if(admin)renderSettings();break;","case 'settings':case 'cms-pages':await cmsOpen('pages');break;case 'cms-menu':await cmsOpen('menu');break;case 'cms-works':if(cmsLeave())renderAdmin();break;case 'cms-route':navigatePage(button.dataset.page);break;");
+ a=replaceOne(a,"case 'logout':button.disabled=true;","case 'logout':if(view.startsWith('cms-')&&!cmsLeave())break;button.disabled=true;");
+ a=replaceOne(a,"clearLogin();draft=null;menu=false;gate()","clearLogin();cmsModel=null;cmsEditing=null;cmsMenuDraft=null;cmsSetPublic(null);draft=null;menu=false;gate()");
+ return a.replaceAll('viewerToken','pendingToken')+'\n'+cmsEditor;
 }
 await fs.mkdir(outRoot,{recursive:true});
 for(const name of role==='all'?['public','editor']:[role]){
  const dir=path.join(outRoot,name);await fs.mkdir(dir);await fs.mkdir(path.join(dir,'assets'));
  const output=name==='public'?compilePublic():compileEditor();
- const page=replaceOne(html,'app.js?v=p0-stage4','app.js?v=editor-auth-v2');
+ const page=replaceOne(html,'app.js?v=p0-stage4','app.js?v=cms-v1');
  await fs.writeFile(path.join(dir,'index.html'),name==='public'?page.replace(/<script src="vendor\/qrcode\.js[^"]*" defer><\/script>\n/,''):page);
  await fs.writeFile(path.join(dir,'app.js'),output);
- await fs.writeFile(path.join(dir,'style.css'),css.replaceAll("../c/artwork.webp","assets/artwork.webp").replaceAll("../c/archive-artwork.webp","assets/archive-artwork.webp"));
+ await fs.writeFile(path.join(dir,'style.css'),css.replaceAll("../c/artwork.webp","assets/artwork.webp").replaceAll("../c/archive-artwork.webp","assets/archive-artwork.webp")+'\n'+cmsStyle+(name==='editor'?'\n'+cmsEditorStyle:''));
  for(const file of ['artwork.webp','archive-artwork.webp'])await fs.copyFile(path.join(front,'..','c',file),path.join(dir,'assets',file));
  if(name==='editor'){await fs.mkdir(path.join(dir,'vendor'));await fs.copyFile(path.join(front,'vendor','qrcode.js'),path.join(dir,'vendor','qrcode.js'))}
  // Pages advanced mode: all routes must reach the gate, including static editor assets.
