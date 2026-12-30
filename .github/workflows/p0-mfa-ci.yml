@@ -29,6 +29,7 @@ jobs:
       - run: node c-test/backend/tests/notifications.test.mjs
       - run: node c-test/backend/tests/backup-restore.test.mjs
       - run: node c-test/backend/tests/backup-acquisition.test.mjs
+      - run: node c-test/backend/tests/access-boundary.test.mjs
       - run: npx playwright install --with-deps chromium webkit
         working-directory: c-test/backend
       - run: node c-test/backend/tests/browser-staging.test.mjs chromium
