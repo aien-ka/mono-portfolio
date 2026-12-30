@@ -103,7 +103,7 @@ await viewer.goto(publicOrigin);await viewer.getByRole('button',{name:/Incomplet
 await click('[data-action="cms-site"]');await click('[data-backup-action="open"]');await heading('バックアップ');
 const beforeBackup=db.prepare('SELECT published_payload,publication_revision FROM catalog WHERE id=1').get(),beforeCMS=db.prepare('SELECT published_json FROM cms_state WHERE id=1').get();
 await click('[data-backup-action="create"]');await page.getByText('バックアップをダウンロード',{exact:true}).waitFor();
-const archive=Buffer.from(await page.locator('#backup-download a').evaluate(async a=>Array.from(new Uint8Array(await (await fetch(a.href)).arrayBuffer()))));
+const downloadReady=page.waitForEvent('download');await page.locator('#backup-download a').click();const downloaded=await downloadReady;assert.equal(await downloaded.failure(),null);const archive=readFileSync(await downloaded.path());
 assert(archive.subarray(0,19).toString().startsWith('PORTFOLIO-BACKUP-1'));
 const damaged=Buffer.from(archive);damaged[damaged.length-1]^=1;
 await page.locator('#backup-file').setInputFiles({name:'bad.pfbackup',mimeType:'application/octet-stream',buffer:damaged});
