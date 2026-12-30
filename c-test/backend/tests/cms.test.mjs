@@ -24,7 +24,7 @@ const post=(label,path,status,body,token)=>call(label,path,status,{body,token});
 function reset(){db.exec('DELETE FROM login_attempts')}
 function code(key,offset=0){let v=0,b=0,out=[];for(const c of key){v=(v<<5)|'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c);b+=5;if(b>=8){out.push(v>>>(b-8)&255);b-=8}}const buf=Buffer.alloc(8);buf.writeBigUInt64BE(BigInt(Math.floor(Date.now()/30000)+offset));const h=createHmac('sha1',Buffer.from(out)).update(buf).digest();return String((h.readUInt32BE(h.at(-1)&15)&0x7fffffff)%1000000).padStart(6,'0')}
 
-const publicOrigin='https://public.example.test',publicEnv={...env,PUBLIC_API_ORIGIN:publicOrigin,PUBLIC_FRONTEND_ORIGIN:publicOrigin};
+const publicOrigin='https://public.example.test',publicEnv={...env,PORTFOLIO_PUBLIC_ENABLED:'1',PUBLIC_ACCESS_REQUIRED:'0',PUBLIC_API_ORIGIN:publicOrigin,PUBLIC_FRONTEND_ORIGIN:publicOrigin};
 async function readPublic(path,status=200){const r=await publicWorker.fetch(new Request(publicOrigin+path),publicEnv);assert.equal(r.status,status,path);n++;console.log('PASS public '+path+' '+status);return r}
 const setup=await post('setup','/api/editor/setup',200,{email,password,activationCode:env.BOOTSTRAP_PASSWORD});
 const en=await post('enroll','/api/mfa/enroll/start',200,{challenge:setup.challenge,mode:'enroll',activationCode:env.MFA_BOOTSTRAP_CODE},setup.pending);
