@@ -44,15 +44,15 @@ async function cmsCommit(action,extra={}){
  try{clearTimeout(cmsRecoveryTimer);await cmsRecoveryQueue;const result=await apiJSON('/cms',{method:'PUT',data:{revision:cmsModel.revision,action,...extra}});cmsModel=result;cmsSetPublic(result.published);cmsDirty=false;await cmsClearRecovery();notify(action.includes('publish')&&action!=='unpublish-page'?'公開しました':'保存しました');return true}catch(e){if(cmsDirty)cmsScheduleRecovery();cmsMessage(e.message);return false}finally{cmsBusy=false;buttons.forEach(b=>b.disabled=false)}
 }
 app.addEventListener('input',e=>{
- const el=e.target;if(view==='cms-edit'&&cmsEditing){if(el.dataset.cmsField){const k=el.dataset.cmsField;if(k.startsWith('field:'))cmsEditing.fields[k.slice(6)]=el.value;else cmsEditing[k]=el.value;cmsDirty=true}
- if(el.dataset.cmsBlock!==undefined){const b=cmsEditing.blocks[Number(el.dataset.cmsBlock)];if(b){b[el.dataset.key]=el.dataset.key==='level'?Number(el.value):el.value;cmsDirty=true}}}
- if(view==='cms-menu'&&el.dataset.cmsMenu!==undefined){const m=cmsMenuDraft[Number(el.dataset.cmsMenu)];if(m){m[el.dataset.key]=el.value;cmsDirty=true;if(el.dataset.key==='type'){if(m.type==='page')m.target='home';else m.url='';cmsRenderMenu()}}}
+ const el=e.target;if(view==='cms-edit'&&cmsEditing){if(el.dataset.cmsField){const k=el.dataset.cmsField;if(k.startsWith('field:'))cmsEditing.fields[k.slice(6)]=el.value;else cmsEditing[k]=el.value;cmsDirty=true;cmsScheduleRecovery()}
+ if(el.dataset.cmsBlock!==undefined){const b=cmsEditing.blocks[Number(el.dataset.cmsBlock)];if(b){b[el.dataset.key]=el.dataset.key==='level'?Number(el.value):el.value;cmsDirty=true;cmsScheduleRecovery()}}}
+ if(view==='cms-menu'&&el.dataset.cmsMenu!==undefined){const m=cmsMenuDraft[Number(el.dataset.cmsMenu)];if(m){m[el.dataset.key]=el.value;cmsDirty=true;cmsScheduleRecovery();if(el.dataset.key==='type'){if(m.type==='page')m.target='home';else m.url='';cmsRenderMenu()}}}
 });
 app.addEventListener('change',async e=>{
  const el=e.target;if(view!=='cms-edit'||el.dataset.cmsUpload===undefined||!el.files?.length||cmsBusy)return;
  const file=el.files[0],p=cmsEditing,b=p.blocks[Number(el.dataset.cmsUpload)];if(!b||b.type!=='image')return;
  cmsBusy=true;el.disabled=true;const buttons=[...app.querySelectorAll('button:not([disabled])')];buttons.forEach(x=>x.disabled=true);
- try{if(file.size>8*1024*1024)throw Error('画像は8MBまでです。');const r=await apiJSON('/upload',{method:'POST',raw:file,mime:file.type});if(cmsEditing===p){b.asset=r.asset;cmsDirty=true;cmsRenderEdit()}}catch(ex){cmsMessage(ex.message)}finally{cmsBusy=false;el.disabled=false;buttons.forEach(x=>x.disabled=false)}
+ try{if(file.size>8*1024*1024)throw Error('画像は8MBまでです。');const r=await apiJSON('/upload',{method:'POST',raw:file,mime:file.type});if(cmsEditing===p){b.asset=r.asset;cmsDirty=true;cmsScheduleRecovery();cmsRenderEdit()}}catch(ex){cmsMessage(ex.message)}finally{cmsBusy=false;el.disabled=false;buttons.forEach(x=>x.disabled=false)}
 });
 app.addEventListener('click',async e=>{
  const button=e.target.closest('button[data-cms-action]');if(!button||button.disabled||cmsBusy||!admin)return;const action=button.dataset.cmsAction,i=Number(button.dataset.index),id=button.dataset.id;
@@ -62,17 +62,17 @@ app.addEventListener('click',async e=>{
  if(action==='new'){cmsNew();return}
  if(action==='edit'){cmsEditing=clone(cmsPages().find(p=>p.id===id));cmsDirty=false;cmsRenderEdit();return}
  if(action==='back'){if(cmsLeave())cmsRenderPages();return}
- if(action==='add-block'){const type=$('#cms-add-type').value;const b=type==='heading'?{type,level:2,text:''}:type==='image'?{type,asset:'',alt:'',caption:''}:type==='link'?{type,url:'',text:''}:type==='divider'?{type}:{type,text:''};cmsEditing.blocks.push(b);cmsDirty=true;cmsRenderEdit();return}
+ if(action==='add-block'){const type=$('#cms-add-type').value;const b=type==='heading'?{type,level:2,text:''}:type==='image'?{type,asset:'',alt:'',caption:''}:type==='link'?{type,url:'',text:''}:type==='divider'?{type}:{type,text:''};cmsEditing.blocks.push(b);cmsDirty=true;cmsScheduleRecovery();cmsRenderEdit();return}
  if(action==='up'||action==='down'){cmsMove(cmsEditing.blocks,i,action==='up'?-1:1);cmsRenderEdit();return}
- if(action==='remove-block'){if(confirm('このブロックを削除しますか？')){cmsEditing.blocks.splice(i,1);cmsDirty=true;cmsRenderEdit()}return}
+ if(action==='remove-block'){if(confirm('このブロックを削除しますか？')){cmsEditing.blocks.splice(i,1);cmsDirty=true;cmsScheduleRecovery();cmsRenderEdit()}return}
  if(action==='preview'){cmsRenderPreview();return}
  if(action==='preview-back'){cmsRenderEdit();return}
  if(action==='save'||action==='publish'){if(await cmsCommit(action==='save'?'save-page':'publish-page',{page:cmsEditing})){cmsEditing=null;cmsRenderPages()}return}
  if(action==='unpublish'||action==='trash'){if(cmsDirty){cmsMessage('先に下書きを保存してください。');return}if(confirm(action==='trash'?'ページをゴミ箱へ移動しますか？':'ページを非公開にしますか？')&&await cmsCommit(action==='trash'?'trash-page':'unpublish-page',{id:cmsEditing.id})){cmsEditing=null;cmsRenderPages()}return}
  if(action==='restore'){if(await cmsCommit('restore-page',{id}))cmsRenderPages();return}
- if(action==='menu-add'){cmsMenuDraft.push({type:'page',label:'',target:'home'});cmsDirty=true;cmsRenderMenu();return}
+ if(action==='menu-add'){cmsMenuDraft.push({type:'page',label:'',target:'home'});cmsDirty=true;cmsScheduleRecovery();cmsRenderMenu();return}
  if(action==='menu-up'||action==='menu-down'){cmsMove(cmsMenuDraft,i,action==='menu-up'?-1:1);cmsRenderMenu();return}
- if(action==='menu-remove'){cmsMenuDraft.splice(i,1);cmsDirty=true;cmsRenderMenu();return}
+ if(action==='menu-remove'){cmsMenuDraft.splice(i,1);cmsDirty=true;cmsScheduleRecovery();cmsRenderMenu();return}
  if(action==='menu-save'||action==='menu-publish'){if(await cmsCommit(action==='menu-save'?'save-menu':'publish-menu',{menu:cmsMenuDraft}))cmsRenderMenu();return}
 });
 window.addEventListener('beforeunload',e=>{if(cmsDirty||cmsBusy){e.preventDefault();e.returnValue=''}});
@@ -111,7 +111,7 @@ modalBody.addEventListener('click',async e=>{
  if(a==='picker-prev'||a==='picker-next')await cmsSelectMedia(cmsPicker.onPick,Math.max(0,cmsPicker.offset+(a==='picker-next'?30:-30)));
  if(a==='save-media'){await apiJSON('/media',{method:'PUT',data:{id:b.dataset.id,name:$('#media-name').value,alt:$('#media-alt').value,archived:$('#media-archived').checked}});modal.close();await cmsRenderMedia()}
  if(a==='discard'&&confirm('この復旧データを削除しますか？')){await apiJSON('/cms/recovery',{method:'PUT',data:{action:'clear',slot:b.dataset.slot}});await cmsShowRecoveries()}
- if(a==='recover'){const r=await apiJSON('/cms/recovery?slot='+encodeURIComponent(b.dataset.slot));if(!confirm((r.base_revision!==cmsModel.revision?'他の変更が存在します。復旧内容を現在の下書きに上書き保存する前に確認してください。\n':'')+'編集画面に復旧しますか？'))return;if(!cmsLeave())return;await cmsLoad();if(r.kind==='page'){const p=r.payload;if(!p||typeof p.title!=='string'||typeof p.slug!=='string'||!p.fields||!Array.isArray(p.blocks)||p.blocks.some(x=>!x||!cmsTypes.some(t=>t[0]===x.type)))throw Error('復旧データの形式を確認してください。');cmsEditing=p}else{if(!Array.isArray(r.payload)||r.payload.some(m=>!m||!['page','external'].includes(m.type)))throw Error('復旧データの形式を確認してください。');cmsMenuDraft=r.payload}cmsRecoverySlot=r.slot;cmsRecoveryBase=r.base_revision;cmsDirty=true;modal.close();r.kind==='page'?cmsRenderEdit():cmsRenderMenu()}
+ if(a==='recover'){const r=await apiJSON('/cms/recovery?slot='+encodeURIComponent(b.dataset.slot));if(!confirm((r.base_revision!==cmsModel.revision?'他の変更が存在します。復旧内容を現在の下書きに上書き保存する前に確認してください。\n':'')+'編集画面に復旧しますか？'))return;if(!cmsLeave())return;await cmsLoad();if(r.kind==='page'){const p=r.payload;if(!p||typeof p.title!=='string'||typeof p.slug!=='string'||!p.fields||!Array.isArray(p.blocks)||p.blocks.some(x=>!x||!cmsTypes.some(t=>t[0]===x.type)))throw Error('復旧データの形式を確認してください。');cmsEditing=p}else{if(!Array.isArray(r.payload)||r.payload.some(m=>!m||!['page','external'].includes(m.type)))throw Error('復旧データの形式を確認してください。');cmsMenuDraft=r.payload}cmsRecoverySlot=r.slot;cmsRecoveryBase=r.base_revision;cmsDirty=true;cmsScheduleRecovery();modal.close();r.kind==='page'?cmsRenderEdit():cmsRenderMenu()}
  if(a==='restore-version'){if(cmsDirty){notify('先に現在の変更を保存してください。');return}if(!confirm('選択した履歴を下書きに復元しますか？ 公開中の内容は変わりません。'))return;const kind=b.dataset.kind;if(await cmsCommit('restore-'+(kind==='page'?'page':'menu')+'-version',{id:b.dataset.id,version:Number(b.dataset.version)})){modal.close();if(kind==='page'){cmsEditing=clone(cmsPages().find(p=>p.id===b.dataset.id));cmsRenderEdit()}else{cmsMenuDraft=clone(cmsModel.draft.menu);cmsRenderMenu()}}}
  }catch(x){const el=$('#ops-error');if(el)el.textContent=x.message;else notify(x.message)}finally{b.disabled=false}
 });
