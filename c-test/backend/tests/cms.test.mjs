@@ -8,10 +8,10 @@ import {createEditorPages} from '../pages-editor.mjs';
 import publicWorker from '../public-worker.mjs';
 import publicPages from '../pages-public.mjs';
 const db=new DatabaseSync(':memory:');
-for(const f of ['0000_initial.sql','0001_sessions.sql','0002_mfa.sql','0003_security_notifications.sql','0004_editor_sessions.sql','0005_cms.sql','0006_cms_operations.sql','0007_work_publications.sql','0008_work_recovery.sql'])db.exec(readFileSync(new URL('../'+f,import.meta.url),'utf8'));
-function prepare(sql){let args=[];return{bind(...a){args=a;return this},async first(){return db.prepare(sql).get(...args)},async run(){return{meta:{changes:Number(db.prepare(sql).run(...args).changes)}}},async all(){return{results:db.prepare(sql).all(...args)}}}}
+for(const f of ['0000_initial.sql','0001_sessions.sql','0002_mfa.sql','0003_security_notifications.sql','0004_editor_sessions.sql','0005_cms.sql','0006_cms_operations.sql','0007_work_publications.sql','0008_work_recovery.sql','0009_backup_restore.sql'])db.exec(readFileSync(new URL('../'+f,import.meta.url),'utf8'));
+function prepare(sql){let args=[];return{bind(...a){args=a;return this},async first(){return db.prepare(sql).get(...args)},async run(){return{meta:{changes:Number(db.prepare(sql).run(...args).changes)}}},execute(){return{results:db.prepare(sql).all(...args)}},async all(){return this.execute()}}}
 const rand=()=>randomBytes(32).toString('base64url'),origin='https://editor.example.test',email='admin@example.test',password='fixture-password-only-1234';
-const env={EDITOR_ORIGIN:origin,EDITOR_ADMIN_EMAIL:email,PORTFOLIO_EDITOR_ENABLED:'1',BOOTSTRAP_PASSWORD:rand(),MFA_BOOTSTRAP_CODE:rand(),MFA_ENCRYPTION_KEY:rand(),PASSWORD_PEPPER:rand(),SESSION_SECRET:rand(),DB:{prepare,batch:async a=>Promise.all(a.map(x=>x.all()))},BUCKET:{get:async id=>['11111111-1111-1111-1111-111111111111','55555555-5555-5555-5555-555555555555','66666666-6666-6666-6666-666666666666'].includes(id)?{body:new Uint8Array([1,2,3]),httpMetadata:{contentType:'image/png'}}:null},ASSETS:{fetch:async()=>new Response('login shell')}};
+const env={EDITOR_ORIGIN:origin,EDITOR_ADMIN_EMAIL:email,PORTFOLIO_EDITOR_ENABLED:'1',BOOTSTRAP_PASSWORD:rand(),MFA_BOOTSTRAP_CODE:rand(),MFA_ENCRYPTION_KEY:rand(),PASSWORD_PEPPER:rand(),SESSION_SECRET:rand(),DB:{prepare,batch:async a=>{db.exec('BEGIN');try{const r=a.map(x=>x.execute());db.exec('COMMIT');return r}catch(e){db.exec('ROLLBACK');throw e}}},BUCKET:{get:async id=>['11111111-1111-1111-1111-111111111111','55555555-5555-5555-5555-555555555555','66666666-6666-6666-6666-666666666666'].includes(id)?{body:new Uint8Array([1,2,3]),httpMetadata:{contentType:'image/png'}}:null},ASSETS:{fetch:async()=>new Response('login shell')}};
 const worker=createEditorWorker(),pages=createEditorPages();
 let n=0;
 async function call(label,path,status,{method='POST',token,body={},headers={},handler=worker,requestOrigin=origin,host=origin,config=env}={}){
@@ -207,4 +207,26 @@ wr=await putWork('private work SEO update',200,{revision:15,action:'save',work:{
 assert(!(await publicDoc('/?work=another')).body.includes('Private SEO title'));
 r=await put('remove published sharing asset',200,{revision:52,action:'publish-settings',settings:{...settings,shareImage:'',shareAlt:'',indexable:false}});
 await readPublic('/api/assets/'+newAsset,404);await publicDoc('/sitemap.xml',404,enabledSeo);
+
+const backupGet=(label,status=200,token=admin)=>call(label,'/api/backup',status,{method:'GET',token});
+const backupPut=(label,status,body,token=admin)=>call(label,'/api/backup',status,{method:'PUT',token,body});
+await call('anonymous backup denied','/api/backup',401,{method:'GET'});
+await backupGet('pending backup denied',401,setup.pending);
+await backupPut('pending restore denied',401,{},setup.pending);
+await readPublic('/api/backup',404);
+const bk=await backupGet('create portable manifest');assert.equal(bk.version,1);assert.equal(bk.workRevision,16);assert.equal(bk.cmsRevision,53);
+assert(!JSON.stringify(bk).includes(password));assert(!JSON.stringify(bk).includes(en.setupKey));assert(bk.assets.length>0);
+assert.notDeepEqual(bk.works.draft,bk.works.published);
+const restore={version:1,workRevision:bk.workRevision,cmsRevision:bk.cmsRevision,works:bk.works.draft,cms:bk.cms.draft,media:bk.assets.map(({id,name,alt,archived})=>({id,name,alt,archived}))};
+await backupPut('stale restore refused',409,{...restore,workRevision:0});
+await backupPut('missing asset refused',400,{...restore,media:[{id:'99999999-9999-9999-9999-999999999999',name:'missing',alt:'',archived:false}]});
+await backupPut('invalid page refused',400,{...restore,cms:{...restore.cms,pages:[{...restore.cms.pages[0],slug:'bad slug'}]}});
+db.exec("CREATE TRIGGER backup_test_failure BEFORE INSERT ON media_meta WHEN NEW.name='fail-test' BEGIN SELECT RAISE(ABORT,'test rollback'); END");
+await backupPut('transaction rollback on media failure',500,{...restore,media:[{...restore.media[0],name:'fail-test'}]});
+db.exec('DROP TRIGGER backup_test_failure');
+const unchanged=await backupGet('rollback preserves both revisions');assert.equal(unchanged.workRevision,bk.workRevision);assert.equal(unchanged.cmsRevision,bk.cmsRevision);assert.deepEqual(unchanged.works,bk.works);assert.deepEqual(unchanged.cms,bk.cms);
+const change={...restore,works:restore.works.map(w=>({...w,title:w.title+' restored'})),cms:{...restore.cms,settings:{...restore.cms.settings,title:'Restored settings'}}};
+await backupPut('restore content into draft only',200,change);
+const afterBackup=await backupGet('read restored drafts');assert.deepEqual(afterBackup.works.published,bk.works.published);assert.deepEqual(afterBackup.cms.published,bk.cms.published);assert.equal(afterBackup.cms.draft.settings.title,'Restored settings');assert(afterBackup.works.draft.every(w=>w.status==='draft'));
+await backupPut('replay stale revision refused',409,change);
 console.log('RESULT '+n+' CMS and isolation checks passed');
