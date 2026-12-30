@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+// Keep the test server and OTP generator on the same time step (no real timestamp dependency).
+const testTime=Math.floor(Date.now()/30000)*30000+15000;
+Date.now=()=>testTime;
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import {createHmac,randomBytes,pbkdf2Sync,createHash} from 'node:crypto';

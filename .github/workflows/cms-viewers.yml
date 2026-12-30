@@ -16,6 +16,7 @@ jobs:
         with:
           node-version: 24
       - run: npm ci --prefix c-test/backend --ignore-scripts
+      - run: npm audit --prefix c-test/backend --omit=dev --audit-level=high
       - run: node c-test/backend/tests/viewer-management.test.mjs
       - run: node c-test/backend/tests/editor-auth.test.mjs
       - run: node c-test/backend/tests/public-access.test.mjs
