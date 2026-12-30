@@ -8,3 +8,72 @@
 .work-recovery-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:24px;margin:-10px 0 14px;font-size:12px;line-height:1.5;color:#666}.work-recovery-bar:has(span:empty){display:none}.work-recovery-bar button{min-height:44px;flex-shrink:0}.work-recovery-bar button[hidden]{display:none}.work-recovery-list{margin:0 0 12px}
 
 .cms-tabs{gap:4px}.cms-tabs button{font-size:13px}.site-index-toggle{display:flex;gap:9px;align-items:center;min-height:44px;font-size:14px}.site-index-toggle input{width:20px;height:20px}.site-share-preview{max-width:220px}.site-share-preview img{width:100%;height:auto;object-fit:contain}@media(max-width:360px){.cms-tabs button{font-size:11px;padding:8px 1px}}
+
+/* CMS v7: compact, mobile-first workspace. These rules never enter public CSS. */
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.ux-dashboard,.admin-shell.cms-shell,.editor-shell{--edit-muted:#606060;--edit-line:#e4e4e4;--edit-surface:#f5f5f5;--edit-action:#00ff92}
+.ux-dashboard,.admin-shell.cms-shell{max-width:840px}
+.editor-shell{max-width:760px}
+.ux-dashboard .admin-head,.cms-shell .admin-head,.editor-shell .admin-head{align-items:center;gap:14px;margin-bottom:18px}
+.ux-dashboard .admin-head h1,.cms-shell .admin-head h1,.editor-shell .admin-head h1{font-size:clamp(22px,5vw,28px);line-height:1.3;font-weight:600;letter-spacing:-.035em}
+.ux-dashboard .admin-head button,.cms-shell .admin-head button,.editor-shell .admin-head button{font-size:12px;padding:8px 12px;min-height:44px;flex-shrink:0}
+.cms-tabs{gap:0;margin:0 0 20px;border-bottom:1px solid var(--edit-line,#e4e4e4)}
+.cms-tabs button{min-height:48px;padding:7px 2px;font-size:13px;color:#606060;border-bottom:3px solid transparent;white-space:nowrap}
+.cms-tabs button[aria-current=page]{color:#111;font-weight:600;border-color:#111}
+.ux-work-head,.ux-settings-links{display:grid;grid-template-columns:1fr;gap:8px;margin:0 0 20px}
+.ux-work-head .admin-add{width:100%;margin:0;min-height:50px;font-size:14px}
+.ux-work-head .work-recovery-list{margin:0}
+.ux-work-head .secondary,.ux-settings-links .secondary{font-size:13px;min-height:44px;margin:0}
+.ux-settings-links{grid-template-columns:1fr 1fr;gap:8px}
+.ux-search{position:relative;margin-bottom:12px}
+.ux-dashboard .ux-search input{display:block;width:100%;min-width:0;min-height:48px;padding:10px 48px 10px 13px;font-size:16px;line-height:1.4;border-color:#d4d4d4}
+.ux-search input::-webkit-search-cancel-button{display:none}
+.ux-search button{position:absolute;right:2px;top:2px;width:44px;height:44px;padding:0;font-size:20px}
+.ux-search button[hidden],.ux-dashboard .admin-row[hidden],.ux-empty[hidden]{display:none!important}
+.ux-filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+.ux-filters button{appearance:none;display:grid;place-content:center;justify-items:center;gap:3px;padding:6px 2px;min-width:0;min-height:52px;border:1px solid #dedede;border-radius:6px;color:#555;font:500 12px/1.3 "Noto Sans JP",sans-serif;background:#fff;white-space:nowrap}
+.ux-filters button span{font:500 13px/1 Poppins,Arial,sans-serif;font-variant-numeric:tabular-nums}
+.ux-filters button[aria-pressed=true]{background:#111;color:#fff;border-color:#111}
+.ux-dashboard .work-list-head{padding:14px 0 8px;border-bottom:1px solid #e4e4e4}
+.ux-dashboard .work-list-head button{min-height:44px;white-space:nowrap}
+.ux-dashboard .admin-row{min-height:90px;gap:13px;padding:12px 0;border-bottom:1px solid #e4e4e4}
+.ux-dashboard .admin-row .thumbnail{width:54px;flex:0 0 54px}
+.ux-dashboard .admin-row .row-info{min-width:0;flex:1}
+.ux-dashboard .admin-row b{font-size:14px;font-weight:600;overflow-wrap:anywhere}
+.ux-dashboard .admin-row .row-tags{overflow-wrap:anywhere;font-size:11px}
+.ux-dashboard .admin-row .badge{font-size:11px;color:#555}
+.ux-dashboard .admin-row .badge.live:before{background:#00a861;outline:none}
+.ux-dashboard .row-chevron,.cms-page-row .row-chevron{flex-shrink:0}
+.ux-empty{color:#666;font-size:13px;padding-block:24px;text-align:center}
+.ux-tools .ux-tool-list{display:grid;gap:8px}
+.ux-tools .ux-tool-list button{text-align:left;justify-content:flex-start;padding-inline:14px;min-height:48px}
+.ux-required{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:0 0 16px}
+.ux-required button{appearance:none;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px;padding:8px;min-height:44px;color:#111;background:#f5f5f5;border:0;border-radius:6px;font:500 12px/1.3 "Noto Sans JP",sans-serif;text-align:left}
+.ux-required button span{font-size:10px;color:#666}
+.ux-required button[data-ready=true] span{font-size:16px;color:#00713e;font-weight:600}
+.editing-sort .ux-required{display:none}
+.editor-shell .quick-upload .upload-picker{min-height:64px;border:1px dashed #aaa;background:#f8f8f8;color:#111;border-radius:6px;font-size:14px}
+.editor-shell .quick-upload .file-help{font-size:12px;line-height:1.65;color:#606060;margin:0}
+.editor-shell .image-tap{border:1px solid #ddd}
+.editor-shell .image-tap[aria-pressed=true]{outline:2px solid #008b50;outline-offset:2px}
+.editor-shell .image-tap .cover-label{background:#00ff92;color:#111}
+.editor-shell .tile-footer .tile-order{font-size:11px}
+.editor-shell .quick-choices span{min-height:44px}
+.editor-shell .field input:not([type=checkbox]),.editor-shell .field textarea,.editor-shell .field select,.gate input:not([type=checkbox]){font-size:16px;min-height:46px;padding:10px 12px;line-height:1.5}
+.editor-shell .sticky-actions,.cms-savebar{background:#fff;border-top:1px solid #dedede;padding-top:10px;padding-bottom:max(10px,env(safe-area-inset-bottom,0px));}
+.editor-shell .sticky-actions .toolbar{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.editor-shell .sticky-actions .toolbar [data-action=publish]{grid-column:auto;min-height:48px;font-size:12px}
+.editor-shell .sticky-actions .toolbar>*{min-height:48px;font-size:12px;min-width:0;padding-inline:3px}
+.editor-shell .cms-savebar button{font-size:12px;min-height:48px}
+.editor-shell .edit-section,.cms-shell .edit-section{border-color:#e4e4e4}
+.cms-shell .cms-page-row{min-height:76px;gap:10px}
+.cms-shell .cms-state{font-size:11px;color:#555;max-width:88px}
+.cms-shell .cms-block{border-color:#dedede;border-radius:6px;padding:12px}
+.cms-shell .cms-block-tools button{border-radius:5px}
+.cms-shell .cms-block-tools button[aria-label*="削除"]{color:#9a2020}
+.cms-shell .cms-media-grid{gap:12px}
+.cms-shell .cms-media-item small{font-size:12px;color:#555}
+.ux-dashboard :focus-visible,.editor-shell :focus-visible,.cms-shell :focus-visible,.gate :focus-visible{outline:2px solid #111;outline-offset:3px}
+@media(max-width:360px){.ux-dashboard,.admin-shell.cms-shell,.editor-shell{padding-inline:16px}.cms-tabs button{font-size:12px}.ux-filters button{font-size:11px}.ux-required button{font-size:11px;padding:8px 5px}.ux-required button span{font-size:10px}.ux-settings-links button{font-size:12px;padding-inline:6px}}
+@media(min-width:680px){.ux-dashboard,.admin-shell.cms-shell,.editor-shell{padding:36px 32px 48px}.ux-work-head{grid-template-columns:1fr auto;align-items:center}.ux-work-head .secondary{min-width:180px}.ux-filters{max-width:460px}.ux-dashboard .admin-row .thumbnail{width:65px;flex-basis:65px}.ux-dashboard .admin-row{gap:18px;min-height:112px}.ux-dashboard .admin-row b{font-size:16px}.ux-dashboard .admin-row .row-tags{font-size:12px}.editor-shell .image-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}.editor-shell .sticky-actions .toolbar{max-width:440px;margin-left:auto}.cms-savebar{grid-template-columns:repeat(3,minmax(0,1fr))}.cms-savebar.two{grid-template-columns:repeat(2,minmax(0,1fr))}.ux-tools .ux-tool-list{grid-template-columns:1fr 1fr}}
+@media(max-height:440px){.editor-shell .sticky-actions,.cms-savebar{position:static}}
