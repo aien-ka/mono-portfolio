@@ -1,0 +1,24 @@
+name: CMS v2 isolation
+on:
+  push:
+    branches: [feature/cms-v2]
+permissions:
+  contents: read
+jobs:
+  cms:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --prefix c-test/backend --ignore-scripts
+      - run: node c-test/backend/tests/editor-auth.test.mjs
+      - run: node c-test/backend/tests/editor-passkey.test.mjs
+      - run: node c-test/backend/tests/cms.test.mjs
+      - run: node c-test/build-split.mjs all
+      - run: node --check c-test/dist/editor/app.js && node --check c-test/dist/public/app.js
+      - run: npx --prefix c-test/backend playwright install --with-deps chromium webkit
+      - run: node c-test/backend/tests/cms-browser.test.mjs chromium
+      - run: node c-test/backend/tests/cms-browser.test.mjs webkit
