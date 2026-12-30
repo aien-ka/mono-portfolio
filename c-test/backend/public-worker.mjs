@@ -4,7 +4,7 @@ import {cmsPublic,cmsUsesAsset} from './cms.mjs';
 const uuid=s=>typeof s==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(s);
 const allowedOrigin=s=>typeof s==='string'&&/^https:\/\/[a-z0-9][a-z0-9.-]+\.[a-z]{2,}$/.test(s);
 const types=new Set(['image/png','image/jpeg','image/gif','image/webp']);
-function headers(req,env){const h={'Cache-Control':'no-store, private, max-age=0','CDN-Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Vary':'Origin'};if(allowedOrigin(env.PUBLIC_FRONTEND_ORIGIN)&&req.headers.get('Origin')===env.PUBLIC_FRONTEND_ORIGIN)h['Access-Control-Allow-Origin']=env.PUBLIC_FRONTEND_ORIGIN;return h}
+function headers(req,env){const h={'Cache-Control':'no-store, private, max-age=0','CDN-Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow','Vary':'Origin'};if(allowedOrigin(env.PUBLIC_FRONTEND_ORIGIN)&&req.headers.get('Origin')===env.PUBLIC_FRONTEND_ORIGIN)h['Access-Control-Allow-Origin']=env.PUBLIC_FRONTEND_ORIGIN;return h}
 function result(req,env,status,data){return new Response(data===undefined?null:JSON.stringify(data),{status,headers:{...headers(req,env),'Content-Type':'application/json; charset=utf-8'}})}
 async function published(env){return workPublic(env.DB)}
 const referenced=(w,id)=>w.thumb?.asset===id||Array.isArray(w.blocks)&&w.blocks.some(b=>b?.type==='image'&&b.image?.asset===id);
