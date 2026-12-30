@@ -6,8 +6,8 @@ const bad=()=>fail(400,'入力内容を確認してください。');
 const str=(v,max)=>{if(typeof v!=='string'||v.length>max)bad();return v};
 export async function historyList(db,url){
  const id=url.searchParams.get('id'),kind=url.searchParams.get('kind');
- if(kind!=='menu'&&kind!=='page'||kind==='page'&&!idValid(id))bad();
- const q=kind==='menu'?"json_type(draft_json,'$.menu')='array'":"EXISTS(SELECT 1 FROM json_each(draft_json,'$.pages') WHERE json_extract(value,'$.id')=? AND json_extract(value,'$.trashed')=0)";
+ if(!['menu','page','settings'].includes(kind)||kind==='page'&&!idValid(id))bad();
+ const q=kind==='settings'?"json_type(draft_json,'$.settings')='object'":kind==='menu'?"json_type(draft_json,'$.menu')='array'":"EXISTS(SELECT 1 FROM json_each(draft_json,'$.pages') WHERE json_extract(value,'$.id')=? AND json_extract(value,'$.trashed')=0)";
  const st=db.prepare('SELECT revision,updated_at,last_action FROM cms_history WHERE '+q+' ORDER BY revision DESC LIMIT 30');
  return {items:(await (kind==='page'?st.bind(id):st).all()).results};
 }
