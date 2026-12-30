@@ -18,7 +18,7 @@ Scope: isolated feature/cms-v8, dedicated editor and public Pages/Worker endpoin
 | Authentication changes | Existing recent MFA authentication window (5 min), factor/recovery checks and audit events. Explicit action-bound full reauthentication, active session inventory and global revoke require separate verification/improvement. |
 | Cryptography | Existing PBKDF2-SHA256 100,000 iterations with salt and pepper; below current OWASP PBKDF2 recommendation. Before release, benchmark an upgraded KDF against actual Workers CPU/runtime limits and migrate without overwriting existing credential hashes. |
 | Uploads | Existing structural/dimension checks are not a complete server-side pixel decoder. Hardened decoding / decompression limits and actual R2 isolation remain a release gate. |
-| Supply chain | Pinned dependencies and CI; dependency advisory scan and external penetration test not completed by this review. |
+| Supply chain | Pinned dependencies and CI; npm audit reported 0 known vulnerabilities at test time (not a guarantee of absence). External penetration test remains uncompleted. |
 | Operations | D1/R2 real environment, Access policy/issuer/AUD, alternate hostname denial, security notification delivery to two approved addresses, restore rehearsal, device testing and production rollback remain unverified. |
 
 ## Deployment variables (public only)
@@ -32,3 +32,11 @@ Scope: isolated feature/cms-v8, dedicated editor and public Pages/Worker endpoin
 - Do not paste actual tokens, passwords, recovery codes or cryptographic secrets into logs, source files or chat.
 
 This is a focused code-level review and reproducible regression suite, not an ASVS certification or independent penetration test. Do not mark production safe until the unresolved gates above are closed.
+
+## Reproducible results
+GitHub Actions run: https://github.com/aien-ka/mono-portfolio/actions/runs/52759790555 (success)
+- 43 authentication / size-boundary checks
+- 32 Access boundary / response header checks (fixture RSA signatures, no production network)
+- 177 CMS and isolation checks
+- Dedicated passkey suite, split-build syntax checks, Chromium and WebKit full browser regression: pass
+- npm audit: 0 reported vulnerabilities at run time
