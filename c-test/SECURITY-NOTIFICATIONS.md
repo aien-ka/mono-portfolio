@@ -18,3 +18,8 @@ NIST SP 800-63B-4 §4.2, §4.6, OWASP MFA Cheat Sheet, Cloudflare Email Service 
 - https://pages.nist.gov/800-63-4/sp800-63b.html
 - https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html
 - https://developers.cloudflare.com/email-service/api/send-emails/workers-api/
+
+## Verified evidence (2026-12-30)
+- CI run https://github.com/aien-ka/mono-portfolio/actions/runs/52703610760 succeeded at code commit d18c328a19cb91da812fce41858ebc08527321f2. 47 existing MFA SQLite/crypto checks, 11 notification checks, actual SimpleWebAuthn signature/origin/UV/nonce/counter/removal checks, Workerd/D1/R2 + Chromium/WebKit enrollment/QR/recovery and Chromium virtual passkey, current footer UI checked. Runtime npm audit: 0 vulnerabilities. Locked 127 package entries including root; all dependency tarball references are npm registry URLs with integrity metadata; npm ci succeeded.
+- First integration run 52703124365 failed at D1 enrollment. Changed triggered mutations to directly verify RETURNING rows rather than the D1 affected-row count. Passkey removal now atomically increments generation in its deletion trigger, invalidating existing sessions. Full rerun passed.
+- Email test uses fake transport only. No real receiving address, sender, cron or production secrets were configured. Production remains NO-GO.

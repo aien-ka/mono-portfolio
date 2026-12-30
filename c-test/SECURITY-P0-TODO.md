@@ -1,6 +1,7 @@
 # P0 Security release gate — WORKS portfolio
 基準: OWASP ASVS 5.0.0 Level 2（該当要件の検証目標）、NIST SP 800-63B-4 AAL2（管理者認証目標）、ISO/IEC 27001:2022（運用参考）。認証取得・適合宣言ではない。
-基準コミット: 98ee04af08c5968c54d51aa784842096f528d613
+現行UI基準コミット: bce621e9177622cfde06deb6d46cb1c8b2a5fb5b
+隔離試験合格コミット: d18c328a19cb91da812fce41858ebc08527321f2
 ステータス: **NO-GO / 本番未反映**
 ## Stage 1 (検証ブランチ)
 - [x] サーバー管理のランダムセッショントークン（DBにはSHA-256ハッシュのみ）
@@ -16,7 +17,8 @@
 - [x] 隔離Workerd/D1/R2、スマホ幅ブラウザ操作、実署名・再登録・回復試験（CI run 52694991360）
 - [x] 実行時依存 npm audit（0 vulnerabilities）、CI lockfile artifact生成
 - [x] 復旧・認証要素変更の通知キュー、2宛先独立送信・再試行・認証失敗集計（ローカルSQLite試験11件合格。実メール送信なし）
-- [ ] 2宛先の所有者確認・メール送信バインディング/Cron設定・両方の実受信試験・通知滞留監視、本番用lockfile、本番Worker・Chrome/Safari実機・所有者初回登録と復旧試験
+- [x] package-lock.json 固定、npm ci、実行時依存 npm audit（0 vulnerabilities）、D1/Workerd＋Chromium/WebKit 再試験（run 52703610760）
+- [ ] 2宛先の所有者確認・メール送信バインディング/Cron設定・両方の実受信試験・通知滞留監視、本番Worker・Chrome/Safari実機・所有者初回登録と復旧試験
 - [ ] 認証・アカウント回復・要素登録/削除・セッション管理のASVS/NIST試験
 - [ ] 完全な漏洩・一般的パスワードブロックリスト、既存パスワードの安全な移行（サービス上でKDF性能・上限も確認）
 ## Stage 3 (その他のセキュリティ)
