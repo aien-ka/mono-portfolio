@@ -1,10 +1,12 @@
+import {publicAccessStatus} from './public-access.mjs';
+import {baselineHeaders} from './security-headers.mjs';
 import {workPublic} from './work-catalog.mjs';
 import {cmsPublic,cmsUsesAsset} from './cms.mjs';
 // Dedicated public API: only published content, no authentication or mutation handlers.
 const uuid=s=>typeof s==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(s);
 const allowedOrigin=s=>typeof s==='string'&&/^https:\/\/[a-z0-9][a-z0-9.-]+\.[a-z]{2,}$/.test(s);
 const types=new Set(['image/png','image/jpeg','image/gif','image/webp']);
-function headers(req,env){const h={'Cache-Control':'no-store, private, max-age=0','CDN-Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow','Vary':'Origin'};if(allowedOrigin(env.PUBLIC_FRONTEND_ORIGIN)&&req.headers.get('Origin')===env.PUBLIC_FRONTEND_ORIGIN)h['Access-Control-Allow-Origin']=env.PUBLIC_FRONTEND_ORIGIN;return h}
+function headers(req,env){const h={...baselineHeaders,'Cache-Control':'no-store, private, max-age=0','CDN-Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow','Vary':'Origin'};if(allowedOrigin(env.PUBLIC_FRONTEND_ORIGIN)&&req.headers.get('Origin')===env.PUBLIC_FRONTEND_ORIGIN)h['Access-Control-Allow-Origin']=env.PUBLIC_FRONTEND_ORIGIN;return h}
 function result(req,env,status,data){return new Response(data===undefined?null:JSON.stringify(data),{status,headers:{...headers(req,env),'Content-Type':'application/json; charset=utf-8'}})}
 async function published(env){return workPublic(env.DB)}
 const referenced=(w,id)=>w.thumb?.asset===id||Array.isArray(w.blocks)&&w.blocks.some(b=>b?.type==='image'&&b.image?.asset===id);
@@ -14,10 +16,11 @@ export default {async fetch(req,env){
  if(url.origin!==env.PUBLIC_API_ORIGIN||origin&&origin!==env.PUBLIC_FRONTEND_ORIGIN&&origin!==env.PUBLIC_API_ORIGIN)return result(req,env,403,{error:'forbidden'});
  const match=url.pathname.match(/^\/api\/assets\/([^/]+)$/),catalog=url.pathname==='/api/catalog',cms=url.pathname==='/api/cms';
  if(!catalog&&!cms&&!(match&&uuid(match[1])))return result(req,env,404,{error:'not found'});
+ if(env.PORTFOLIO_PUBLIC_ENABLED!=='1'||!['0','1'].includes(env.PUBLIC_ACCESS_REQUIRED))return result(req,env,503,{error:'unavailable'});
  if(req.method==='OPTIONS'){if(origin!==env.PUBLIC_FRONTEND_ORIGIN||req.headers.get('Access-Control-Request-Method')!=='GET'||req.headers.get('Access-Control-Request-Headers'))return result(req,env,403,{error:'forbidden'});return new Response(null,{status:204,headers:{...headers(req,env),'Access-Control-Allow-Methods':'GET'}})}
  if(req.method!=='GET')return result(req,env,405,{error:'method not allowed'});
- // Reject credentials instead of accidentally treating a public request as privileged.
- if(req.headers.has('Authorization')||req.headers.has('Cf-Access-Jwt-Assertion'))return result(req,env,403,{error:'forbidden'});
+ // Even the direct API must enforce the deployment and Access gates.
+ const access=await publicAccessStatus(req,env);if(access!==200)return result(req,env,access,{error:access===503?'unavailable':'forbidden'});
  try{
   if(cms)return result(req,env,200,await cmsPublic(env.DB));
   const snapshot=await published(env);
