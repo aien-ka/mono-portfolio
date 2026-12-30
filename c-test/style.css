@@ -238,6 +238,6 @@ dialog#site-menu:not([open]){display:none}
 .info-content:has(.about-section) h1,.about-section .info-heading{font-size:13px}
 .about-section .about-text,.about-section .price-list,.about-section .process-step h3,.about-section .price-notes{font-size:11px}
 #modal .detail-head h2{font-size:14px}
-#modal .eyebrow.personal{background:none;border:0;padding:0;color:#008450}
+#modal .detail-head .eyebrow{background:transparent;border:0;padding:0;color:#008450;box-shadow:none}
 .detail-page-top{display:flex;justify-content:center;margin-top:36px;padding-bottom:4px}
 .detail-page-top .page-top{font-family:Poppins,"Noto Sans JP",Arial,sans-serif;font-size:11px;line-height:1.5;letter-spacing:.04em;min-height:44px;padding:0 20px;background:none;color:#111;border:0;text-decoration:underline;text-underline-offset:4px;cursor:pointer;appearance:none;-webkit-appearance:none}
