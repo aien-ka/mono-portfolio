@@ -1,14 +1,20 @@
 import base from './worker.js';
-import {editorConfig,createAccessVerifier} from './access-jwt.mjs';
-const denied=(status)=>new Response(JSON.stringify({error:status===403?'アクセスが許可されていません。':'サービスを利用できません。'}),{status,headers:{'Cache-Control':'no-store, private','Content-Type':'application/json; charset=utf-8','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow','Referrer-Policy':'no-referrer'}});
-export function createEditorWorker({verify=createAccessVerifier()}={}){
+export function editorOrigin(env){
+ const origin=env.EDITOR_ORIGIN;
+ if(typeof origin!=='string'||!/^https:\/\/[a-z0-9][a-z0-9.-]+\.[a-z]{2,}$/.test(origin))throw Error('Invalid editor origin');
+ return origin;
+}
+const denied=status=>new Response(JSON.stringify({error:status===403?'アクセスが許可されていません。':'サービスを利用できません。'}),{status,headers:{'Cache-Control':'no-store, private','Content-Type':'application/json; charset=utf-8','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow','Referrer-Policy':'no-referrer'}});
+const post=new Set(['/api/editor/login','/api/editor/setup','/api/editor/passkey/start','/api/logout','/api/mfa/enroll/start','/api/mfa/enroll/finish','/api/mfa/verify','/api/passkey/login/verify','/api/passkey/register/options','/api/passkey/register/verify','/api/passkey/remove','/api/mfa/recovery/rotate','/api/upload']);
+export function createEditorWorker(){
  return {async fetch(req,env,ctx){
-  let config;try{config=editorConfig(env)}catch{return denied(503)}
-  const url=new URL(req.url),origin=req.headers.get('Origin');
-  // No cross-origin cookies or API calls. All editor API requests are same-origin.
-  if(url.origin!==config.origin||!url.pathname.startsWith('/api/')||!['GET','POST','PUT'].includes(req.method)||origin&&origin!==config.origin||['cross-site','same-site'].includes(req.headers.get('Sec-Fetch-Site'))||req.method!=='GET'&&origin!==config.origin)return denied(403);
-  if(!await verify(req,config))return denied(403);
-  return base.fetch(req,env,ctx);
+  let origin;try{origin=editorOrigin(env)}catch{return denied(503)}
+  const url=new URL(req.url),requestOrigin=req.headers.get('Origin');
+  if(env.PORTFOLIO_EDITOR_ENABLED!=='1')return denied(503);
+  if(url.origin!==origin||requestOrigin&&requestOrigin!==origin||['cross-site','same-site'].includes(req.headers.get('Sec-Fetch-Site'))||req.method!=='GET'&&requestOrigin!==origin)return denied(403);
+  const path=url.pathname,method=req.method;
+  if(!(method==='POST'&&post.has(path)||method==='PUT'&&path==='/api/catalog'||method==='GET'&&(path==='/api/catalog'||path==='/api/passkey/list'||/^\/api\/assets\/[a-f0-9-]{36}$/.test(path))))return denied(404);
+  return base.fetch(req,{...env,EDITOR_AUTH_MODE:'1'},ctx);
  },async scheduled(controller,env,ctx){return base.scheduled(controller,env,ctx)}};
 }
 export default createEditorWorker();
