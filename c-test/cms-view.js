@@ -1,6 +1,7 @@
 // Shared read-only CMS rendering. Existing layout remains the fallback.
-let cmsPublished={pages:[],menu:null};
-function cmsSetPublic(snapshot){cmsPublished=snapshot&&Array.isArray(snapshot.pages)?{pages:snapshot.pages,menu:Array.isArray(snapshot.menu)?snapshot.menu:null}:{pages:[],menu:null}}
+const CMS_SITE_DEFAULTS={siteName:'YUKI OYAMA',title:'WORKS — Portfolio',description:'',shareImage:'',shareAlt:'',copyright:'© YUKI OYAMA',indexable:false};
+let cmsPublished={pages:[],menu:null,settings:null};
+function cmsSetPublic(snapshot){cmsPublished=snapshot&&Array.isArray(snapshot.pages)?{pages:snapshot.pages,menu:Array.isArray(snapshot.menu)?snapshot.menu:null,settings:snapshot.settings||null}:{pages:[],menu:null,settings:null}}
 const cmsPage=slug=>cmsPublished.pages.find(p=>p.slug===slug&&!p.trashed);
 const cmsKnown=slug=>['home','about','contact'].includes(slug)||!!cmsPage(slug);
 function cmsDefaultMenu(){return [{type:'page',label:'WORKS',target:'home'},{type:'page',label:'ABOUT',target:'about'},{type:'page',label:'CONTACT',target:'contact'},{type:'external',label:'SHOP',url:pageSettings.shop}]}
@@ -30,3 +31,7 @@ function cmsPageBody(slug,page){
  if(!page)return '<p class="about-text">ページが見つかりません。</p>';
  return '<section class="info-section cms-content">'+cmsBlocksMarkup(page.blocks)+'</section>';
 }
+
+function cmsSiteSettings(){return {...CMS_SITE_DEFAULTS,...cmsPublished.settings}}
+function cmsCopyright(){return cmsSiteSettings().copyright}
+function cmsBrowserTitle(){const s=cmsSiteSettings(),r=urlState();let title=s.title;if(r.page!=='home'){const p=cmsPage(r.page);title=p?.seo?.title||((p?.title||(['about','contact'].includes(r.page)?r.page.toUpperCase():'NOT FOUND'))+' — '+s.siteName)}else if(r.id){const w=works.find(x=>x.id===r.id&&x.status==='published');if(w){const custom=meta(w).seoTitle;title=typeof custom==='string'&&custom.length<=120&&custom.trim()?custom.trim():w.title+' — '+s.siteName}else title='NOT FOUND — '+s.siteName}document.title=title}
