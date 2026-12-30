@@ -87,6 +87,20 @@ assert.deepEqual(await page.locator('.image-tap img').evaluateAll(imgs=>imgs.map
 await page.locator('.image-edit').nth(1).click();assert.equal(await page.locator('textarea[data-prop="caption"]').inputValue(),'Recovery detail note');
 await page.locator('[data-choice="graphic"]').check();await click('[data-action="save-draft"]');await heading('作品管理');await page.getByRole('button',{name:/Incomplete recovered work/}).waitFor();
 assert.equal(db.prepare('SELECT count(*) n FROM work_recovery').get().n,0);assert.equal((await publicCatalog()).works.length,0);
+
+await click('[data-action="cms-site"]');await heading('サイト設定');
+for(const width of [320,375,390,440]){await page.setViewportSize({width,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'settings width '+width)}
+await page.locator('[data-site-field="siteName"]').fill('Test Designer');await page.locator('[data-site-field="title"]').fill('Test site title');await page.locator('[data-site-field="description"]').fill('Test SEO description');await page.locator('[data-site-field="copyright"]').fill('© Test Designer');
+await click('[data-site-action="choose-image"]');await click('[data-ops="pick"][data-id="'+asset2+'"]');
+await click('[data-site-action="save"]');await page.getByText('保存しました',{exact:true}).waitFor();
+await viewer.goto(publicOrigin);assert.equal(await viewer.title(),'WORKS — Portfolio');await viewer.getByText('© YUKI OYAMA',{exact:true}).waitFor();
+page.once('dialog',d=>d.accept());await click('[data-site-action="publish"]');await page.getByText('公開しました',{exact:true}).waitFor();
+await viewer.reload();assert.equal(await viewer.title(),'Test site title');assert.equal(await viewer.locator('meta[name="description"]').getAttribute('content'),'Test SEO description');assert.equal(await viewer.locator('meta[property="og:image"]').getAttribute('content'),publicOrigin+'/api/assets/'+asset2);await viewer.getByText('© Test Designer',{exact:true}).waitFor();assert.equal(await viewer.locator('meta[name="robots"]').getAttribute('content'),'noindex,nofollow');
+await click('[data-action="cms-pages"]');await page.getByRole('button',{name:/NEWS/}).click();await page.getByText('検索・SNS共有設定（任意）',{exact:true}).click();await page.locator('[data-cms-field="seo:title"]').fill('News custom title');await page.locator('[data-cms-field="seo:description"]').fill('News SEO description');await click('[data-cms-action="publish"]');await heading('ページ管理');
+await viewer.goto(publicOrigin+'/?page=news');assert.equal(await viewer.title(),'News custom title');assert.equal(await viewer.locator('meta[name="description"]').getAttribute('content'),'News SEO description');
+await click('[data-action="cms-works"]');await page.getByRole('button',{name:/Incomplete recovered work/}).click();await page.getByText('検索・SNS共有設定（任意）',{exact:true}).click();await page.locator('[data-meta="seoTitle"]').fill('Work SEO custom');await page.locator('[data-meta="seoDescription"]').fill('Work SEO description');await click('[data-action="publish"]');await heading('作品管理');
+await viewer.goto(publicOrigin);await viewer.getByRole('button',{name:/Incomplete recovered work/}).click();assert.equal(await viewer.title(),'Work SEO custom');const workURL=viewer.url();await viewer.goto(workURL);assert.equal(await viewer.title(),'Work SEO custom');assert.equal(await viewer.locator('meta[name="description"]').getAttribute('content'),'Work SEO description');assert.equal(await viewer.locator('meta[property="og:image"]').getAttribute('content'),publicOrigin+'/api/assets/'+asset);
+console.log('PASS '+mode+' site settings, draft isolation, SEO, OG images, page and work metadata');
 console.log('PASS '+mode+' work recovery, failure retry, re-login, image order, cover, caption and cleanup');
 console.log('PASS '+mode+' work draft isolation, published preview, explicit publication and unpublish');
 console.log('PASS '+mode+' recovery, history and media picker on pages and works');
