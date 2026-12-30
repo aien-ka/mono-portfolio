@@ -7,7 +7,7 @@ import legacy from '../worker.js';
 import {createEditorPages} from '../pages-editor.mjs';
 import publicWorker from '../public-worker.mjs';
 const db=new DatabaseSync(':memory:');
-for(const f of ['0000_initial.sql','0001_sessions.sql','0002_mfa.sql','0003_security_notifications.sql','0004_editor_sessions.sql','0005_cms.sql'])db.exec(readFileSync(new URL('../'+f,import.meta.url),'utf8'));
+for(const f of ['0000_initial.sql','0001_sessions.sql','0002_mfa.sql','0003_security_notifications.sql','0004_editor_sessions.sql','0005_cms.sql','0006_cms_operations.sql'])db.exec(readFileSync(new URL('../'+f,import.meta.url),'utf8'));
 function prepare(sql){let args=[];return{bind(...a){args=a;return this},async first(){return db.prepare(sql).get(...args)},async run(){return{meta:{changes:Number(db.prepare(sql).run(...args).changes)}}},async all(){return{results:db.prepare(sql).all(...args)}}}}
 const rand=()=>randomBytes(32).toString('base64url'),origin='https://editor.example.test',email='admin@example.test',password='fixture-password-only-1234';
 const env={EDITOR_ORIGIN:origin,EDITOR_ADMIN_EMAIL:email,PORTFOLIO_EDITOR_ENABLED:'1',BOOTSTRAP_PASSWORD:rand(),MFA_BOOTSTRAP_CODE:rand(),MFA_ENCRYPTION_KEY:rand(),PASSWORD_PEPPER:rand(),SESSION_SECRET:rand(),DB:{prepare,batch:async a=>Promise.all(a.map(x=>x.all()))},BUCKET:{get:async id=>id==='11111111-1111-1111-1111-111111111111'?{body:new Uint8Array([1,2,3]),httpMetadata:{contentType:'image/png'}}:null},ASSETS:{fetch:async()=>new Response('login shell')}};
@@ -68,4 +68,36 @@ const bad=await publicWorker.fetch(new Request(publicOrigin+'/api/cms',{method:'
 await call('existing works catalog still works','/api/catalog',200,{method:'GET',token:admin});
 await call('existing works save still works','/api/catalog',200,{method:'PUT',token:admin,body:{revision:0,works:[{id:'work',title:'Work',tags:['graphic'],status:'published',thumb:{art:'a',paper:'#fffFFF'},blocks:[]}]}});
 assert.equal((await (await readPublic('/api/catalog')).json()).works.length,1);
+const getOps=(label,path,status=200,token=admin)=>call(label,path,status,{method:'GET',token});
+const putOps=(label,path,status,body,token=admin)=>call(label,path,status,{method:'PUT',token,body});
+for(const p of ['/api/media','/api/cms/history?kind=page&id='+id,'/api/cms/recovery']){
+ await call('operations anonymous denied',p,401,{method:'GET'});
+ await getOps('operations pending denied',p,401,setup.pending);
+ await readPublic(p,404);
+}
+const h=await getOps('page history','/api/cms/history?kind=page&id='+id);assert(h.items.some(x=>x.revision===1));
+r=await put('restore old page version to draft',200,{revision:12,action:'restore-page-version',version:1,id});assert.equal(r.draft.pages.find(p=>p.id===id).title,'News');assert(!r.published.pages.some(p=>p.id===id));
+await put('stale history restoration denied',409,{revision:12,action:'restore-page-version',version:1,id});
+const mh=await getOps('menu history','/api/cms/history?kind=menu');assert(mh.items.some(x=>x.revision===4));
+r=await put('restore old menu to draft',200,{revision:13,action:'restore-menu-version',version:4});assert(r.draft.menu.some(m=>m.target===id));assert(!r.published.menu.some(m=>m.target===id));
+let m=await getOps('shared media list','/api/media');assert.equal(m.items[0].id,asset);assert(m.items[0].used);
+await putOps('save shared image metadata','/api/media',200,{id:asset,name:'Poster',alt:'Poster alt',archived:false});
+m=await getOps('media metadata persisted','/api/media');assert.equal(m.items[0].alt,'Poster alt');
+await putOps('archive referenced media without deleting','/api/media',200,{id:asset,name:'Poster',alt:'Poster alt',archived:true});
+assert.equal((await getOps('archive hidden','/api/media')).items.length,0);assert.equal((await getOps('archived media visible','/api/media?archived=1')).items[0].id,asset);
+await getOps('archived image still usable','/api/assets/'+asset);
+await putOps('unknown media rejected','/api/media',404,{id:'33333333-3333-3333-3333-333333333333',name:'x',alt:'',archived:false});
+const slot='44444444-4444-4444-4444-444444444444',payload={...page,title:'',slug:'',blocks:[{type:'image',asset:'',alt:'',caption:''}]},rec={action:'save',slot,kind:'page',target:id,base_revision:14,payload};
+await putOps('incomplete input recovery saved','/api/cms/recovery',200,rec);
+assert.equal((await getOps('recovery list','/api/cms/recovery')).items[0].slot,slot);
+assert.deepEqual((await getOps('recovery reloaded','/api/cms/recovery?slot='+slot)).payload,payload);
+assert.equal((await getOps('recovery never changes cms','/api/cms')).revision,14);
+await putOps('wrong recovery target rejected','/api/cms/recovery',400,{...rec,target:'about'});
+await putOps('recovery cleared','/api/cms/recovery',200,{action:'clear',slot});
+await getOps('cleared recovery unavailable','/api/cms/recovery?slot='+slot,404);
+for(let rev=14;rev<46;rev++)await cmsChangeFixture(rev);
+async function cmsChangeFixture(rev){const {cmsChange}=await import('../cms.mjs');await cmsChange(env.DB,{revision:rev,action:'save-page',page:{...page,title:'Revision '+rev}})}
+assert.equal(db.prepare('SELECT COUNT(*) n FROM cms_history').get().n,30);
+assert.equal(db.prepare('SELECT MIN(revision) n FROM cms_history').get().n,17);
+n+=2;console.log('PASS bounded history and published isolation');
 console.log('RESULT '+n+' CMS and isolation checks passed');
