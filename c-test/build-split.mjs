@@ -7,6 +7,7 @@ const {build}=require('esbuild');
 const role=process.argv[2]||'all',outRoot=path.resolve(process.argv[3]||path.join(front,'dist'));
 if(!['public','editor','all'].includes(role))throw Error('Usage: node c-test/build-split.mjs [public|editor|all] [new-output-root]');
 const source=await fs.readFile(path.join(front,'app.js'),'utf8'),html=await fs.readFile(path.join(front,'index.html'),'utf8'),css=await fs.readFile(path.join(front,'style.css'),'utf8');
+const backupEditor=await fs.readFile(path.join(front,'backup-editor.js'),'utf8');
 const workEditor=await fs.readFile(path.join(front,'work-editor.js'),'utf8');
 const cmsView=await fs.readFile(path.join(front,'cms-view.js'),'utf8'),cmsEditor=await fs.readFile(path.join(front,'cms-editor.js'),'utf8'),cmsStyle=await fs.readFile(path.join(front,'cms-view.css'),'utf8'),cmsEditorStyle=await fs.readFile(path.join(front,'cms-editor.css'),'utf8');
 function section(start,end){const a=source.indexOf(start),b=source.indexOf(end,a+start.length);if(a<0||b<a)throw Error('Shared source changed: '+start);return source.slice(a,b)}
@@ -93,7 +94,7 @@ function compileEditor(){
  a=replaceOne(a,"+creditsEditor()+","+creditsEditor()+cmsWorkSEOFields()+");
  a=a.replaceAll('dirty=true;','dirty=true;workRecoveryMark();');
  a=replaceOne(a,"workPublished=[];cmsModel=null;","workRecoveryReset();workPublished=[];cmsModel=null;");
- return a.replaceAll('viewerToken','pendingToken')+'\n'+cmsEditor+'\n'+workEditor;
+ return a.replaceAll('viewerToken','pendingToken')+'\n'+cmsEditor+'\n'+workEditor+'\n'+backupEditor;
 }
 await fs.mkdir(outRoot,{recursive:true});
 for(const name of role==='all'?['public','editor']:[role]){
