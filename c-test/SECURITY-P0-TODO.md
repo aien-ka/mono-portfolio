@@ -26,7 +26,7 @@
 - [x] Cloudflare Access メールOTP設定、許可アドレスの認証成功・許可外アドレスへのOTP不達（ユーザー報告。API側の試験とは別）
 - [x] 公開/編集専用Worker、JWT署名・認証境界、IDOR、同時更新、公開状態切替の隔離試験9項目（実RSA署名、ローカルD1/R2、CI run 52716736668、SECURITY-ACCESS-BOUNDARY.md）
 - [x] 公開/編集フロントの別ビルド、Pagesルーティング、公開・下書き・管理者ブラウザ分離、画像追加、公開反映、320/375/390/440px横スクロールなし（Chromium/WebKit、実ローカルD1/R2、CI run 52719537442、SECURITY-SPLIT-FRONTEND.md）
-- [ ] 公開・編集の配備用デフォルト閉鎖スイッチと読み取り専用配備チェックの隔離試験（SECURITY-DEPLOYMENT.md）
+- [x] 公開・編集の配備用デフォルト閉鎖スイッチと読み取り専用配備チェック（Chromium/WebKit、閉鎖8項目・有効化16項目、誤設定・不正転送・下書き混入の失敗検出、CI run 52722980478、SECURITY-DEPLOYMENT.md）
 - [ ] 本番Cloudflareの2プロジェクト接続、Accessアプリ＋実JWT検証、旧Worker直接経路の停止、キャッシュと実機検証
 - [ ] ファイル形式ごとの完全デコード・画像爆弾対策・不正メタデータ・ファイル検査、合法画像の回帰
 - [ ] CSP・HTTPS/HSTS・CORS・CSRF・XSS・SQL注入・安全なURLの検証（GitHub Pagesのヘッダー制約含む）
