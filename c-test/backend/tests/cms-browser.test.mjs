@@ -40,7 +40,7 @@ await page.setViewportSize({width:390,height:844});mkdirSync('cms-ux-screens',{r
 await click('#viewer-refresh');await page.locator('#viewer-add').waitFor({state:'visible'});
 await fill('email','new@example.test');page.once('dialog',d=>d.accept());await submit('#viewer-add');await page.getByRole('heading',{name:'閲覧者の変更の再認証'}).waitFor();
 await page.keyboard.press('Escape');await page.locator('#viewer-add input').waitFor({state:'visible'});
-await click('[data-action="cms-site"]');await heading('サイト設定');await click('[data-action="cms-works"]');await heading('作品管理');
+await page.getByRole('button',{name:'サイト設定に戻る',exact:true}).click();await heading('サイト設定');await click('[data-action="cms-works"]');await heading('作品管理');
 globalThis.fetch=realFetch;
 const publicOrigin='https://public.example.test';
 const pubEnv={...env,PUBLIC_API_ORIGIN:publicOrigin,PUBLIC_FRONTEND_ORIGIN:publicOrigin,PORTFOLIO_PUBLIC_ENABLED:'1',PUBLIC_ACCESS_REQUIRED:'0',ASSETS:{fetch:async req=>{const name=files[new URL(req.url).pathname];if(!name)return new Response(null,{status:404});let data=readFileSync(new URL('../../dist/public/'+name,import.meta.url));if(name==='index.html')data=Buffer.from(data.toString().replace(/<link[^>]*(?:fonts.googleapis.com|fonts.gstatic.com)[^>]*>/g,''));return new Response(data,{headers:{'Content-Type':name.endsWith('.js')?'application/javascript':name.endsWith('.css')?'text/css':name.endsWith('.webp')?'image/webp':'text/html; charset=utf-8'}})}}};
