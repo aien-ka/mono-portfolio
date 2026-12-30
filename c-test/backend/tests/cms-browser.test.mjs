@@ -122,6 +122,9 @@ assert.equal(db.prepare('SELECT COUNT(*) n FROM assets').get().n,assetsBefore+1)
 await click('[data-action="cms-site"]');await click('[data-ux-action="tools"]');await heading('運用・認証');
 assert.equal(await page.locator('[data-action="passkey-register"]').count(),1);assert.equal(await page.locator('[data-action="passkey-manage"]').count(),1);assert.equal(await page.locator('[data-action="recovery-rotate"]').count(),1);
 await page.screenshot({path:'cms-ux-screens/'+mode+'-operations-390.png',fullPage:true});
+await click('[data-action="editor-sessions"]');await heading('ログイン中の端末');assert.equal(await page.getByText('現在の端末',{exact:true}).count(),1);
+page.once('dialog',d=>d.accept());await click('#logout-all');await page.getByRole('heading',{name:'全端末ログアウトの再認証'}).waitFor();
+assert.equal(await page.locator('#step-password input').count(),3);await page.evaluate(()=>modal.close());await click('#sessions-back');await heading('運用・認証');
 await click('[data-action="cms-works"]');
 await page.evaluate(async()=>{const samples=[['fixture-a','Paper studies','editorial','a','#e5dbce'],['fixture-b','Blue type','graphic','b','#d9e0e7'],['fixture-c','Objects & forms','packaging','c','#dce1d8']].map(([id,title,tag,art,paper])=>({id,title,client:'Fixture studio',tags:[tag],thumb:{art,paper},status:'draft',blocks:[]}));await workCommit('import',{works:samples});renderAdmin()});
 await page.locator('#ux-work-search').fill('ｐａｐｅｒ');assert.equal(await page.locator('#work-list .admin-row:not([hidden])').count(),1);await click('[data-ux-action="clear-search"]');
