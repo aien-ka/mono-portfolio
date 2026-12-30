@@ -83,13 +83,18 @@ function compileEditor(){
  a=replaceOne(a,"JSON.stringify({version:1,works,pageSettings},null,2)","JSON.stringify({version:2,works,publishedWorks:workPublished,pageSettings},null,2)");
  a=replaceOne(a,"data-action=\"work-sort-done\">完了</button>","data-action=\"work-sort-done\">公開順を保存</button>");
  a=replaceOne(a,"revision=c.revision;return splitCatalog(c.works)","revision=c.revision;if(!Array.isArray(c.publishedWorks))throw Error('公開版データがありません。');workPublished=c.publishedWorks;return splitCatalog(c.works)");
+ a=replaceOne(a,"selectedItem=null;setView('edit');renderEditor()","selectedItem=null;workRecoveryBegin(draft);setView('edit');renderEditor()");
+ a=replaceOne(a,"case 'cancel-edit':if(!uploading&&!sortMode&&(!dirty||confirm('未保存の変更を破棄して管理画面に戻りますか？'))){draft=null;renderAdmin()}break;","case 'cancel-edit':await workRecoveryLeave();break;case 'work-recovery-list':await workShowRecoveryList();break;case 'work-recovery-now':await workRecoveryFlush();break;");
+ a=replaceOne(a,"<button class=\"primary admin-add\" data-action=\"new\">＋ 作品を追加</button>","<button class=\"primary admin-add\" data-action=\"new\">＋ 作品を追加</button><button class=\"secondary cms-full work-recovery-list\" data-action=\"work-recovery-list\">編集中データの復旧</button>");
+ a=a.replaceAll('dirty=true;','dirty=true;workRecoveryMark();');
+ a=replaceOne(a,"workPublished=[];cmsModel=null;","workRecoveryReset();workPublished=[];cmsModel=null;");
  return a.replaceAll('viewerToken','pendingToken')+'\n'+cmsEditor+'\n'+workEditor;
 }
 await fs.mkdir(outRoot,{recursive:true});
 for(const name of role==='all'?['public','editor']:[role]){
  const dir=path.join(outRoot,name);await fs.mkdir(dir);await fs.mkdir(path.join(dir,'assets'));
  const output=name==='public'?compilePublic():compileEditor();
- const page=replaceOne(html,'app.js?v=p0-stage4','app.js?v=cms-v3');
+ const page=replaceOne(html,'app.js?v=p0-stage4','app.js?v=cms-v4');
  await fs.writeFile(path.join(dir,'index.html'),name==='public'?page.replace(/<script src="vendor\/qrcode\.js[^"]*" defer><\/script>\n/,''):page);
  await fs.writeFile(path.join(dir,'app.js'),output);
  await fs.writeFile(path.join(dir,'style.css'),css.replaceAll("../c/artwork.webp","assets/artwork.webp").replaceAll("../c/archive-artwork.webp","assets/archive-artwork.webp")+'\n'+cmsStyle+(name==='editor'?'\n'+cmsEditorStyle:''));
