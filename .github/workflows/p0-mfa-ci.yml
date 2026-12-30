@@ -27,6 +27,7 @@ jobs:
           P0_BACKEND_DIR: c-test/backend
       - run: node c-test/backend/tests/passkey.test.mjs
       - run: node c-test/backend/tests/notifications.test.mjs
+      - run: node c-test/backend/tests/backup-restore.test.mjs
       - run: npx playwright install --with-deps chromium webkit
         working-directory: c-test/backend
       - run: node c-test/backend/tests/browser-staging.test.mjs chromium
