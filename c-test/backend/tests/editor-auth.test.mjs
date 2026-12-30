@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
-import {createHmac,randomBytes} from 'node:crypto';
+import {createHmac,randomBytes,pbkdf2Sync} from 'node:crypto';
 import {createEditorWorker} from '../editor-worker.mjs';
 import legacy from '../worker.js';
 import {createEditorPages} from '../pages-editor.mjs';
 const db=new DatabaseSync(':memory:');
-for(const f of ['0000_initial.sql','0001_sessions.sql','0002_mfa.sql','0003_security_notifications.sql','0004_editor_sessions.sql','0007_work_publications.sql'])db.exec(readFileSync(new URL('../'+f,import.meta.url),'utf8'));
+for(const f of ['0000_initial.sql','0001_sessions.sql','0002_mfa.sql','0003_security_notifications.sql','0004_editor_sessions.sql','0007_work_publications.sql','0010_editor_security.sql'])db.exec(readFileSync(new URL('../'+f,import.meta.url),'utf8'));
 function prepare(sql){let args=[];return{bind(...a){args=a;return this},async first(){return db.prepare(sql).get(...args)},async run(){return{meta:{changes:Number(db.prepare(sql).run(...args).changes)}}},async all(){return{results:db.prepare(sql).all(...args)}}}}
 const rand=()=>randomBytes(32).toString('base64url'),origin='https://editor.example.test',email='admin@example.test',password='fixture-password-only-1234';
 const env={EDITOR_ORIGIN:origin,EDITOR_ADMIN_EMAIL:email,PORTFOLIO_EDITOR_ENABLED:'1',BOOTSTRAP_PASSWORD:rand(),MFA_BOOTSTRAP_CODE:rand(),MFA_ENCRYPTION_KEY:rand(),PASSWORD_PEPPER:rand(),SESSION_SECRET:rand(),DB:{prepare,batch:async a=>Promise.all(a.map(x=>x.all()))},BUCKET:{get:async()=>null},ASSETS:{fetch:async()=>new Response('login shell')}};
@@ -46,7 +46,8 @@ await call('editor token invalid on legacy entry','/api/catalog',401,{method:'GE
 reset();
 await post('incorrect email denied','/api/editor/login',401,{email:'other@example.test',password});
 await post('incorrect password denied','/api/editor/login',401,{email,password:'wrong'});
-p=await post('correct password gives pending only','/api/editor/login',200,{email,password});assert.equal(p.mode,'verify');assert.equal(p.token,undefined);
+const previous=db.prepare('SELECT admin_salt,admin_hash FROM credentials').get();assert.match(previous.admin_hash,/^scrypt-v1:/);const legacyHash=pbkdf2Sync(Buffer.from(password+'\0'+env.PASSWORD_PEPPER),Buffer.from(previous.admin_salt,'hex'),100000,32,'sha256').toString('hex');db.prepare('UPDATE credentials SET admin_hash=?').run(legacyHash);
+p=await post('correct password gives pending only','/api/editor/login',200,{email,password});assert.equal(p.mode,'verify');assert.equal(p.token,undefined);assert.match(db.prepare('SELECT admin_hash FROM credentials').get().admin_hash,/^scrypt-v1:/);
 await post('TOTP replay denied','/api/mfa/verify',401,{challenge:p.challenge,code:code(en.setupKey)},p.pending);
 p=await post('new password challenge','/api/editor/login',200,{email,password});
 let a=await post('fresh TOTP succeeds','/api/mfa/verify',200,{challenge:p.challenge,code:code(en.setupKey,1)},p.pending);
@@ -81,4 +82,15 @@ await bodyCheck('reject oversized chunked JSON','application/json',stream,413);a
 await bodyCheck('reject oversized length without consuming stream','application/json','{}',413,'100000');
 const up=await worker.fetch(new Request(origin+'/api/upload',{method:'POST',headers:{Origin:origin,Authorization:'Bearer '+result.token,'Content-Type':'image/png'},body:new ReadableStream({pull(c){c.enqueue(new Uint8Array(1024*1024))}}),duplex:'half'}),env);
 assert.equal(up.status,413);n++;console.log('PASS oversized chunked upload 413');
+reset();
+await call('sessions list','/api/editor/sessions',200,{method:'GET',token:result.token});
+await post('same token cannot reauthenticate','/api/editor/reauth',401,{action:'logout-all',freshToken:result.token},result.token);
+await post('logout all without grant denied','/api/editor/logout-all',403,{},result.token);
+p=await post('reauth password','/api/editor/login',200,{email,password});
+const fresh=await post('reauth TOTP','/api/mfa/verify',200,{challenge:p.challenge,code:code(re.setupKey,1)},p.pending);
+const g=await post('one-use grant','/api/editor/reauth',200,{action:'logout-all',freshToken:fresh.token},result.token);
+await call('wrong action grant denied','/api/mfa/recovery/rotate',403,{token:result.token,headers:{'X-Editor-Action-Grant':g.grant}});
+await call('logout all with grant','/api/editor/logout-all',200,{token:result.token,headers:{'X-Editor-Action-Grant':g.grant}});
+await call('current session revoked','/api/catalog',401,{method:'GET',token:result.token});
+await call('fresh proof revoked','/api/catalog',401,{method:'GET',token:fresh.token});
 console.log('RESULT '+n+' checks passed; SQLite and WebCrypto; no production calls.');
