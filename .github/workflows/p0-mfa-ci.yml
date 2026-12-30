@@ -1,14 +1,14 @@
-name: P0 MFA verification
+name: P0 isolated browser and MFA verification
 on:
   push:
-    branches: [security/p0-stage2]
+    branches: [security/p0-stage3]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   security:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -16,7 +16,17 @@ jobs:
           node-version: '24'
       - run: npm install --ignore-scripts --no-audit --no-fund
         working-directory: c-test/backend
+      - run: npm audit --omit=dev --audit-level=high
+        working-directory: c-test/backend
+      - uses: actions/upload-artifact@v4
+        with:
+          name: p0-npm-lockfile
+          path: c-test/backend/package-lock.json
       - run: node c-test/backend/tests/mfa.test.cjs
         env:
           P0_BACKEND_DIR: c-test/backend
       - run: node c-test/backend/tests/passkey.test.mjs
+      - run: npx playwright install --with-deps chromium webkit
+        working-directory: c-test/backend
+      - run: node c-test/backend/tests/browser-staging.test.mjs chromium
+      - run: node c-test/backend/tests/browser-staging.test.mjs webkit

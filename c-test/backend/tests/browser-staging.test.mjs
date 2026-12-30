@@ -1,0 +1,42 @@
+import {spawn,execFileSync} from 'node:child_process';
+import {randomBytes,createHmac} from 'node:crypto';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {createServer} from 'node:http';
+import assert from 'node:assert/strict';
+import {chromium,webkit} from 'playwright';
+import jsQR from 'jsqr';
+const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..'),front=path.resolve(root,'..');
+const mode=process.argv[2]||'chromium';assert(['chromium','webkit'].includes(mode));
+const work=await fs.mkdtemp(path.join(root,'.staging-')),origin='http://localhost:8765',api='http://localhost:8787',persist=path.join(work,'state');
+const viewer='fixture-viewer-password-32',admin='fixture-admin-password-32',bootstrap='fixture-bootstrap-test',activation=randomBytes(32).toString('hex');
+const vars={BOOTSTRAP_PASSWORD:bootstrap,PASSWORD_PEPPER:randomBytes(32).toString('hex'),SESSION_SECRET:randomBytes(32).toString('hex'),MFA_ENCRYPTION_KEY:randomBytes(32).toString('base64url'),MFA_BOOTSTRAP_CODE:activation,PASSKEY_ENABLED:'1'};
+const cfg={name:'works-local-mfa-fixture',main:'worker.js',compatibility_date:'2025-09-01',compatibility_flags:['nodejs_compat'],d1_databases:[{binding:'DB',database_name:'fixture-mfa',database_id:'11111111-1111-1111-1111-111111111111'}],r2_buckets:[{binding:'BUCKET',bucket_name:'fixture-images'}]};
+let wr,web,browser;
+try{
+let worker=await fs.readFile(path.join(root,'worker.js'),'utf8');worker=worker.replace("const FRONTEND='https://aien-ka.github.io'","const FRONTEND='"+origin+"'").replace("MFA_RP='aien-ka.github.io'","MFA_RP='localhost'");assert(worker.includes("MFA_RP='localhost'")&&worker.includes("FRONTEND='"+origin+"'"));
+await fs.writeFile(path.join(work,'worker.js'),worker);await fs.writeFile(path.join(work,'wrangler.json'),JSON.stringify(cfg));await fs.writeFile(path.join(work,'.dev.vars'),Object.entries(vars).map(([k,v])=>k+'="'+v+'"').join('\n'));
+const wrangler=path.join(root,'node_modules','.bin','wrangler'),config=path.join(work,'wrangler.json'),env={...process.env,WRANGLER_SEND_METRICS:'false',CI:'true'};
+for(const f of ['0000_initial.sql','0001_sessions.sql','0002_mfa.sql'])execFileSync(wrangler,['d1','execute','DB','--local','--file',path.join(root,f),'--persist-to',persist,'--config',config,'--yes'],{cwd:work,env,stdio:'pipe'});
+let logs='';wr=spawn(wrangler,['dev','--local','--ip','127.0.0.1','--port','8787','--persist-to',persist,'--config',config],{cwd:work,env,stdio:['ignore','pipe','pipe']});wr.stdout.on('data',b=>logs+=b);wr.stderr.on('data',b=>logs+=b);
+let ok=false;for(let i=0;i<80;i++){try{const r=await fetch(api+'/api/health');if(r.ok){ok=true;break}}catch{}await new Promise(r=>setTimeout(r,250))}if(!ok)throw Error('isolated Worker health failed: '+logs.slice(-2500));
+let app=await fs.readFile(path.join(front,'app.js'),'utf8');app=app.replace('https://works-portfolio-auth-20261229.lastlatte256.chatgpt.site',api);
+let html=(await fs.readFile(path.join(front,'index.html'),'utf8')).replace(/<link[^>]*(?:fonts.googleapis.com|fonts.gstatic.com)[^>]*>/g,'');
+const staticData={'/':html,'/index.html':html,'/app.js':app,'/style.css':await fs.readFile(path.join(front,'style.css'),'utf8'),'/vendor/qrcode.js':await fs.readFile(path.join(front,'vendor','qrcode.js'),'utf8')};
+web=createServer((req,res)=>{const u=new URL(req.url,origin).pathname;const v=staticData[u];if(v===undefined){res.writeHead(404);res.end();return}res.writeHead(200,{'Content-Type':u.endsWith('.js')?'application/javascript; charset=utf-8':u.endsWith('.css')?'text/css; charset=utf-8':'text/html; charset=utf-8','Cache-Control':'no-store'});res.end(v)});await new Promise((r,e)=>web.listen(8765,'127.0.0.1',r).on('error',e));
+browser=await (mode==='chromium'?chromium:webkit).launch({headless:true});const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:2});const page=await context.newPage();page.setDefaultTimeout(15000);
+let external=[];await page.route('**/*',route=>{const u=new URL(route.request().url());if(u.origin===origin||u.origin===api)return route.continue();external.push(u.origin);return route.abort()});
+let cdp;if(mode==='chromium'){cdp=await context.newCDPSession(page);await cdp.send('WebAuthn.enable');await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}})}
+const click=async sel=>page.locator(sel).click(),fill=async (name,v)=>page.locator('input[name="'+name+'"]').fill(v),submit=async id=>click(id+' [type=submit]');
+const heading=async t=>page.getByRole('heading',{name:t,exact:true}).waitFor({state:'visible'});
+const openAdmin=async()=>{await click('#site-menu-button');await click('[data-action=manage]');await heading('管理者ログイン')};
+const passwordStep=async()=>{await fill('password',admin);await submit('#auth-form')};
+function otp(s){let val=0,bits=0,out=[];for(const x of s){val=(val<<5)|'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(x);bits+=5;if(bits>=8){out.push((val>>>(bits-8))&255);bits-=8}}const b=Buffer.alloc(8);b.writeBigUInt64BE(BigInt(Math.floor(Date.now()/30000)));const h=createHmac('sha1',Buffer.from(out)).update(b).digest(),i=h.at(-1)&15;return String((h.readUInt32BE(i)&0x7fffffff)%1000000).padStart(6,'0')}
+async function enroll(){await heading('認証アプリ登録');const key=(await page.locator('.gate-inner code').textContent()).trim();assert.match(key,/^[A-Z2-7]{32}$/);await page.locator('#mfa-qr').waitFor({state:'visible'});const bitmap=await page.locator('#mfa-qr').evaluate(c=>({width:c.width,height:c.height,pixels:Array.from(c.getContext('2d').getImageData(0,0,c.width,c.height).data)}));const decoded=jsQR(Uint8ClampedArray.from(bitmap.pixels),bitmap.width,bitmap.height);assert(decoded,'QR must decode');assert.equal(new URL(decoded.data).searchParams.get('secret'),key);assert.equal(new URL(decoded.data).hostname,'totp');console.log('PASS '+mode+' locally decoded TOTP QR');await fill('code',otp(key));await submit('#mfa-form');await heading('リカバリーコード');const codes=(await page.locator('.gate-inner pre').textContent()).trim().split('\n');assert.equal(codes.length,8);await page.locator('#recovery-save input[type=checkbox]').check();await submit('#recovery-save');await heading('作品管理');return {key,codes}}
+await page.goto(origin);await heading('テストサイト');await fill('password',bootstrap);await submit('#auth-form');await heading('初回パスワード設定');await fill('newPassword',viewer);await fill('confirmPassword',viewer);await fill('adminPassword',admin);await fill('adminConfirm',admin);await submit('#auth-form');await page.locator('#site-menu-button').waitFor({state:'visible'});
+await openAdmin();await passwordStep();await heading('初回認証設定');assert.equal(await page.getByRole('heading',{name:'作品管理',exact:true}).count(),0);await fill('code',activation);await submit('#mfa-form');const first=await enroll();console.log('PASS '+mode+' owner enrollment and recovery display');
+if(mode==='chromium'){await click('.admin-tools summary');await click('[data-action=passkey-register]');await heading('パスキー登録');await click('#passkey-start');await heading('作品管理');await click('[data-action=back-home]');await page.locator('#site-menu-button').waitFor({state:'visible'});await openAdmin();await click('[data-action=passkey-login]');await heading('パスキー認証');await click('#passkey-start');await heading('作品管理');console.log('PASS Chromium virtual authenticator actual registration/login')}
+await click('[data-action=back-home]');await page.locator('#site-menu-button').waitFor({state:'visible'});await openAdmin();await passwordStep();await heading('二要素認証');await click('#recover-mfa');await heading('認証の復旧');await fill('code',first.codes[0]);await submit('#mfa-form');const recovered=await enroll();assert.notEqual(recovered.key,first.key);assert(!recovered.codes.includes(first.codes[0]));console.log('PASS '+mode+' recovery and credential rotation');
+assert.equal(external.length,0,'setup must not send any network requests outside fixture');assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);console.log('PASS '+mode+' private local QR, no horizontal scrolling');
+}finally{if(browser)await browser.close();if(web)await new Promise(r=>web.close(r));if(wr)wr.kill('SIGTERM');await fs.rm(work,{recursive:true,force:true})}
