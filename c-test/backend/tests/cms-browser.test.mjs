@@ -7,7 +7,7 @@ import {createEditorPages} from '../pages-editor.mjs';
 import publicPages from '../pages-public.mjs';
 const origin='https://editor.example.test',email='admin@example.test',password='fixture-password-only-1234';
 const mode=process.argv[2]||'chromium',db=new DatabaseSync(':memory:');
-for(const f of ['0000_initial.sql','0001_sessions.sql','0002_mfa.sql','0003_security_notifications.sql','0004_editor_sessions.sql','0005_cms.sql','0006_cms_operations.sql','0007_work_publications.sql','0008_work_recovery.sql','0009_backup_restore.sql','0010_editor_security.sql'])db.exec(readFileSync(new URL('../'+f,import.meta.url),'utf8'));
+for(const f of ['0000_initial.sql','0001_sessions.sql','0002_mfa.sql','0003_security_notifications.sql','0004_editor_sessions.sql','0005_cms.sql','0006_cms_operations.sql','0007_work_publications.sql','0008_work_recovery.sql','0009_backup_restore.sql','0010_editor_security.sql','0011_viewer_management.sql'])db.exec(readFileSync(new URL('../'+f,import.meta.url),'utf8'));
 function prepare(sql){let args=[];return{bind(...a){args=a;return this},async first(){return db.prepare(sql).get(...args)},async run(){return{meta:{changes:Number(db.prepare(sql).run(...args).changes)}}},execute(){return{results:db.prepare(sql).all(...args)}},async all(){return this.execute()}}}
 const dir=new URL('../../dist/editor/',import.meta.url),files={'/':'index.html','/index.html':'index.html','/app.js':'app.js','/style.css':'style.css','/vendor/qrcode.js':'vendor/qrcode.js','/assets/artwork.webp':'assets/artwork.webp','/assets/archive-artwork.webp':'assets/archive-artwork.webp'};
 const rand=()=>randomBytes(32).toString('base64url'),env={EDITOR_ORIGIN:origin,EDITOR_ADMIN_EMAIL:email,PORTFOLIO_EDITOR_ENABLED:'1',BOOTSTRAP_PASSWORD:rand(),MFA_BOOTSTRAP_CODE:rand(),MFA_ENCRYPTION_KEY:rand(),PASSWORD_PEPPER:rand(),SESSION_SECRET:rand(),PASSKEY_ENABLED:'1',DB:{prepare,batch:async a=>{db.exec('BEGIN');try{const r=a.map(x=>x.execute());db.exec('COMMIT');return r}catch(e){db.exec('ROLLBACK');throw e}}},BUCKET:{get:async id=>db.prepare('SELECT id FROM assets WHERE id=?').get(id)?{body:Uint8Array.from(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAX+XDSwAAAABJRU5ErkJggg==','base64')),httpMetadata:{contentType:'image/png'}}:null,put:async()=>{},delete:async()=>{}},ASSETS:{fetch:async req=>{const name=files[new URL(req.url).pathname];if(!name)return new Response(null,{status:404});let data=readFileSync(new URL(name,dir));if(name==='index.html')data=Buffer.from(data.toString().replace(/<link[^>]*(?:fonts.googleapis.com|fonts.gstatic.com)[^>]*>/g,''));return new Response(data,{headers:{'Content-Type':name.endsWith('.js')?'application/javascript':name.endsWith('.css')?'text/css':name.endsWith('.webp')?'image/webp':'text/html; charset=utf-8'}})}}};
@@ -24,6 +24,24 @@ const loginResponse=await page.goto(origin);assert.match(loginResponse.headers()
 for(const width of [320,375,390,440]){await page.setViewportSize({width,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'horizontal scroll '+width)}
 await click('#auth-mode');await heading('管理者の初回設定');await fill('email',email);await fill('password',password);await fill('confirmPassword',password);await fill('activationCode',env.BOOTSTRAP_PASSWORD);await submit('#auth-form');await heading('初回認証設定');await fill('code',env.MFA_BOOTSTRAP_CODE);await submit('#mfa-form');const codes=await enroll();
 
+// Isolated UI fixture: exercise real server-side list path, no external Cloudflare.
+const vmApp='11111111-1111-4111-8111-111111111111',vmPolicy='22222222-2222-4222-8222-222222222222',vmHost='viewer.example.test';
+Object.assign(env,{VIEWER_MANAGEMENT_ENABLED:'1',VIEWER_CF_ACCOUNT_ID:'a'.repeat(32),VIEWER_CF_APP_ID:vmApp,VIEWER_CF_POLICY_ID:vmPolicy,VIEWER_CF_API_TOKEN:'mock-api-token-only'.repeat(2),VIEWER_PUBLIC_HOST:vmHost});
+const realFetch=globalThis.fetch;globalThis.fetch=async(url,opt)=>{
+ assert.equal(opt.method,'GET');assert.ok(String(url).startsWith('https://api.cloudflare.com/client/v4/accounts/'+env.VIEWER_CF_ACCOUNT_ID+'/access/'));
+ if(String(url).includes('/usage?'))return Response.json({success:true,result:{apps:[{id:vmApp}],cross_account:[]},result_info:{total_count:1}});
+ if(String(url).endsWith('/apps/'+vmApp))return Response.json({success:true,result:{id:vmApp,type:'self_hosted',domain:vmHost,policies:[{id:vmPolicy}],session_duration:'24h'}});
+ return Response.json({success:true,result:{id:vmPolicy,name:'Viewers',decision:'allow',reusable:true,app_count:1,include:[{email:{email:'long-viewer-address-for-responsive-check@example.test'}},{email:{email:'two@example.test'}}],require:[],exclude:[]}});
+};
+await click('[data-action="cms-site"]');await heading('サイト設定');await click('[data-action="cms-viewers"]');await heading('閲覧者管理');
+await page.locator('#viewer-add').waitFor({state:'visible'});assert.equal(await page.locator('.viewer-row').count(),2);
+for(const width of [320,375,390,440]){await page.setViewportSize({width,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'viewer horizontal scroll '+width)}
+await page.setViewportSize({width:390,height:844});mkdirSync('cms-ux-screens',{recursive:true});await page.screenshot({path:'cms-ux-screens/viewers-'+mode+'.png'});
+await click('#viewer-refresh');await page.locator('#viewer-add').waitFor({state:'visible'});
+await fill('email','new@example.test');page.once('dialog',d=>d.accept());await submit('#viewer-add');await page.getByRole('heading',{name:'閲覧者の変更の再認証'}).waitFor();
+await page.keyboard.press('Escape');await page.locator('#viewer-add input').waitFor({state:'visible'});
+await click('[data-action="cms-site"]');await heading('サイト設定');await click('[data-action="cms-works"]');await heading('作品管理');
+globalThis.fetch=realFetch;
 const publicOrigin='https://public.example.test';
 const pubEnv={...env,PUBLIC_API_ORIGIN:publicOrigin,PUBLIC_FRONTEND_ORIGIN:publicOrigin,PORTFOLIO_PUBLIC_ENABLED:'1',PUBLIC_ACCESS_REQUIRED:'0',ASSETS:{fetch:async req=>{const name=files[new URL(req.url).pathname];if(!name)return new Response(null,{status:404});let data=readFileSync(new URL('../../dist/public/'+name,import.meta.url));if(name==='index.html')data=Buffer.from(data.toString().replace(/<link[^>]*(?:fonts.googleapis.com|fonts.gstatic.com)[^>]*>/g,''));return new Response(data,{headers:{'Content-Type':name.endsWith('.js')?'application/javascript':name.endsWith('.css')?'text/css':name.endsWith('.webp')?'image/webp':'text/html; charset=utf-8'}})}}};
 const viewer=await browser.newPage({viewport:{width:390,height:844}});

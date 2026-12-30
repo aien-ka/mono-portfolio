@@ -1,0 +1,27 @@
+name: CMS viewer management isolation
+on:
+  push:
+    branches: [feature/cms-viewer-management]
+  pull_request:
+    branches: [feature/cms-v9]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --prefix c-test/backend --ignore-scripts
+      - run: node c-test/backend/tests/viewer-management.test.mjs
+      - run: node c-test/backend/tests/editor-auth.test.mjs
+      - run: node c-test/backend/tests/public-access.test.mjs
+      - run: node c-test/build-split.mjs all
+      - run: node --check c-test/dist/editor/app.js && node --check c-test/dist/public/app.js
+      - run: '! grep -E "viewer-management|editor/viewers|VIEWER_CF_API_TOKEN|viewer-change" c-test/dist/public/app.js c-test/dist/public/_worker.js'
+      - run: npx --prefix c-test/backend playwright install --with-deps chromium webkit
+      - run: node c-test/backend/tests/cms-browser.test.mjs chromium
+      - run: node c-test/backend/tests/cms-browser.test.mjs webkit

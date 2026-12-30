@@ -8,6 +8,7 @@ const role=process.argv[2]||'all',outRoot=path.resolve(process.argv[3]||path.joi
 if(!['public','editor','all'].includes(role))throw Error('Usage: node c-test/build-split.mjs [public|editor|all] [new-output-root]');
 const source=await fs.readFile(path.join(front,'app.js'),'utf8'),html=await fs.readFile(path.join(front,'index.html'),'utf8'),css=await fs.readFile(path.join(front,'style.css'),'utf8');
 const editorSecurity=await fs.readFile(path.join(front,'editor-security.js'),'utf8');
+const viewerEditor=await fs.readFile(path.join(front,'viewer-editor.js'),'utf8');
 const editorUX=await fs.readFile(path.join(front,'editor-ux.js'),'utf8');
 const backupEditor=await fs.readFile(path.join(front,'backup-editor.js'),'utf8');
 const workEditor=await fs.readFile(path.join(front,'work-editor.js'),'utf8');
@@ -75,7 +76,7 @@ function compileEditor(){
  a=replaceOne(a,"<h1>作品管理</h1>'+(sorting?","<h1>作品管理</h1>'+(sorting?");
  a=replaceOne(a,"+'</header>'+(sorting?","+'</header>'+(sorting?'':cmsTabs('works'))+(sorting?");
  a=replaceOne(a,"+uploadPicker('batch-file','＋ 画像をまとめて追加',true)+","+uploadPicker('batch-file','＋ 画像をまとめて追加',true)+'<button class=\"secondary cms-full\" data-action=\"cms-work-media\">メディアから選択</button>'+");
- a=replaceOne(a,"case 'settings':if(admin)renderSettings();break;","case 'settings':case 'cms-pages':await cmsOpen('pages');break;case 'cms-menu':await cmsOpen('menu');break;case 'cms-media':await cmsOpenMedia();break;case 'cms-site':await cmsOpen('settings');break;case 'cms-works':if(cmsLeave())renderAdmin();break;case 'cms-route':navigatePage(button.dataset.page);break;");
+ a=replaceOne(a,"case 'settings':if(admin)renderSettings();break;","case 'settings':case 'cms-pages':await cmsOpen('pages');break;case 'cms-menu':await cmsOpen('menu');break;case 'cms-media':await cmsOpenMedia();break;case 'cms-site':await cmsOpen('settings');break;case 'cms-viewers':await viewerOpen();break;case 'cms-works':if(cmsLeave())renderAdmin();break;case 'cms-route':navigatePage(button.dataset.page);break;");
  a=replaceOne(a,"case 'logout':button.disabled=true;","case 'logout':if(view.startsWith('cms-')&&!cmsLeave())break;button.disabled=true;");
  a=replaceOne(a,"clearLogin();draft=null;menu=false;gate()","clearLogin();workPublished=[];cmsModel=null;cmsEditing=null;cmsMenuDraft=null;cmsSetPublic(null);draft=null;menu=false;gate()");
  a=replaceOne(a,"const r=await apiJSON('/catalog',{method:'PUT',data:{revision,works:payload}});revision=r.revision","throw Error('旧形式の一括更新は使用できません。')");
@@ -103,7 +104,7 @@ function compileEditor(){
  a=replaceOne(a,"await apiJSON('/passkey/remove',{method:'POST',data:{id:btn.dataset.removeKey}});","const grant=await editorStepUp('passkey-remove');await apiJSON('/passkey/remove',{method:'POST',data:{id:btn.dataset.removeKey},grant});");
  a=replaceOne(a,"case 'passkey-manage':await managePasskeys();break;","case 'passkey-manage':await managePasskeys();break;case 'editor-sessions':await editorSessionScreen();break;");
  const adminStart=a.indexOf('function renderAdmin(){'),adminEnd=a.indexOf('function field(',adminStart);if(adminStart<0||adminEnd<0)throw Error('Admin layout source missing');a=a.slice(0,adminStart)+a.slice(adminEnd);
- return a.replaceAll('viewerToken','pendingToken')+'\n'+cmsEditor+'\n'+workEditor+'\n'+backupEditor+'\n'+editorUX+'\n'+editorSecurity;
+ return a.replaceAll('viewerToken','pendingToken')+'\n'+cmsEditor+'\n'+workEditor+'\n'+backupEditor+'\n'+editorUX+'\n'+editorSecurity+'\n'+viewerEditor;
 }
 await fs.mkdir(outRoot,{recursive:true});
 for(const name of role==='all'?['public','editor']:[role]){

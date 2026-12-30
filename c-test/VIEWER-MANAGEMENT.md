@@ -1,0 +1,28 @@
+# 閲覧者管理 (隔離実装)
+設定 → 閲覧者管理。既存のCloudflare AccessメールOTP、編集者認証を変更しない。
+    
+## 有効化（隔離環境から）
+1. 編集用D1に未適用の `backend/0011_viewer_management.sql` のみ適用する（バックアップ後）。旧DBの初期化は不要。
+2. Cloudflare Zero Trustで試験用の独立した自己ホスト型Accessアプリと再利用可能Allowポリシーを用意。対象の単一ホスト全パス、個別メールのみ、Require/Excludeなし、他アプリと共有しない。OTPのみを選ぶ。公開ドメイン本番用設定は試験完了後に別途承認。
+3. Cloudflare APIトークンを該当アカウント限定で発行。候補権限は Access: Policies Write と Access: Apps Read（実際の権限名/usage APIの読み取り動作を確認し、必要時に Access: Apps and Policies Read を使用）。トークンはCloudflare側ではポリシー単位に絞れない場合がある。トークンをチャット、GitHub、ブラウザに貼らない。
+4. 編集用Pagesの環境変数に設定する。すべてText、トークンのみSecret。
+    
+| 名前 | 値 |
+| --- | --- |
+| VIEWER_MANAGEMENT_ENABLED | 0（試験時のみ1） |
+| VIEWER_CF_ACCOUNT_ID | アカウントID（32桁） |
+| VIEWER_CF_APP_ID | 対象AccessアプリのUUID（AUDではない） |
+| VIEWER_CF_POLICY_ID | 対象の再利用可能ポリシーUUID |
+| VIEWER_PUBLIC_HOST | 対象ホストのみ、https://なし・パスなし |
+| VIEWER_CF_API_TOKEN | Secret・限定APIトークン |
+
+5. 再デプロイし、機能を有効化後に再取得できることを確認。別アプリに再利用されている場合やAPI応答が想定外の場合は更新を拒否する。実APIの返却フィールド・セッション期間表記が異なる場合は安全側で拒否するため、実環境に合わせた検証が必要。
+    
+## 安全設計
+- Cloudflareの個別メール許可のみ変更。アプリ本体は更新しない。ポリシーのGET・usage・アプリGETを検証し、対象以外や共有ポリシーを拒否。
+- API変更の都度、管理者再認証から発行した対象操作・メール・一覧revision・セッションに紐づく2分の一回限りgrantを消費。永続ロックと回数制限。手動変更との競合は最新スナップショットの照合で検出するが、CloudflareのPUTには条件付き更新の保証がないため最後のGETからPUTまでの外部競合は完全には排除できない。並行して手動更新しない。
+- PUT結果不明時は再GETで一致確認、再PUTはしない。監査イベントは操作種別と管理者ID、時刻、成否のみ（メール・秘密情報なし）。
+- 削除は新規認証の許可を取り消す。既発行JWTの即時失効は保証しない。実環境で許可・未許可・削除後のOTP、既存セッション、公開API/画像の迂回不可を検証する。
+- 無効化は VIEWER_MANAGEMENT_ENABLED=0 と再デプロイ。トークンを失効し、必要ならダッシュボードで手動管理。登録済みメールは残る。
+    
+参考: https://developers.cloudflare.com/api/zero-trust/access/policies/usage/methods/get/ ・ https://developers.cloudflare.com/api/zero-trust/access/policies/methods/update/ ・ https://developers.cloudflare.com/api/zero-trust/access/applications/methods/get/

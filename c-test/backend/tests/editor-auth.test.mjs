@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
-import {createHmac,randomBytes,pbkdf2Sync} from 'node:crypto';
+import {createHmac,randomBytes,pbkdf2Sync,createHash} from 'node:crypto';
 import {createEditorWorker} from '../editor-worker.mjs';
 import legacy from '../worker.js';
 import {createEditorPages} from '../pages-editor.mjs';
 const db=new DatabaseSync(':memory:');
-for(const f of ['0000_initial.sql','0001_sessions.sql','0002_mfa.sql','0003_security_notifications.sql','0004_editor_sessions.sql','0007_work_publications.sql','0010_editor_security.sql'])db.exec(readFileSync(new URL('../'+f,import.meta.url),'utf8'));
+for(const f of ['0000_initial.sql','0001_sessions.sql','0002_mfa.sql','0003_security_notifications.sql','0004_editor_sessions.sql','0007_work_publications.sql','0010_editor_security.sql','0011_viewer_management.sql'])db.exec(readFileSync(new URL('../'+f,import.meta.url),'utf8'));
 function prepare(sql){let args=[];return{bind(...a){args=a;return this},async first(){return db.prepare(sql).get(...args)},async run(){return{meta:{changes:Number(db.prepare(sql).run(...args).changes)}}},async all(){return{results:db.prepare(sql).all(...args)}}}}
 const rand=()=>randomBytes(32).toString('base64url'),origin='https://editor.example.test',email='admin@example.test',password='fixture-password-only-1234';
 const env={EDITOR_ORIGIN:origin,EDITOR_ADMIN_EMAIL:email,PORTFOLIO_EDITOR_ENABLED:'1',BOOTSTRAP_PASSWORD:rand(),MFA_BOOTSTRAP_CODE:rand(),MFA_ENCRYPTION_KEY:rand(),PASSWORD_PEPPER:rand(),SESSION_SECRET:rand(),DB:{prepare,batch:async a=>Promise.all(a.map(x=>x.all()))},BUCKET:{get:async()=>null},ASSETS:{fetch:async()=>new Response('login shell')}};
@@ -90,6 +90,39 @@ p=await post('reauth password','/api/editor/login',200,{email,password});
 const fresh=await post('reauth TOTP','/api/mfa/verify',200,{challenge:p.challenge,code:code(re.setupKey,1)},p.pending);
 const g=await post('one-use grant','/api/editor/reauth',200,{action:'logout-all',freshToken:fresh.token},result.token);
 await call('wrong action grant denied','/api/mfa/recovery/rotate',403,{token:result.token,headers:{'X-Editor-Action-Grant':g.grant}});
+
+reset();
+const vcApp='11111111-1111-4111-8111-111111111111',vcPolicy='22222222-2222-4222-8222-222222222222',vcHost='portfolio.example.test';
+const vcEnv={...env,VIEWER_MANAGEMENT_ENABLED:'1',VIEWER_CF_ACCOUNT_ID:'a'.repeat(32),VIEWER_CF_APP_ID:vcApp,VIEWER_CF_POLICY_ID:vcPolicy,VIEWER_CF_API_TOKEN:'mock-cloudflare-token'.repeat(2),VIEWER_PUBLIC_HOST:vcHost};
+let vcData={id:vcPolicy,name:'WORKS Viewers',reusable:true,app_count:1,decision:'allow',include:[{email:{email:'one@example.test'}}],require:[],exclude:[],session_duration:'24h'};
+let calls=0,puts=0;const originalFetch=globalThis.fetch;
+globalThis.fetch=async(url,opt)=>{
+ calls++;assert.ok(String(url).startsWith('https://api.cloudflare.com/client/v4/accounts/'+vcEnv.VIEWER_CF_ACCOUNT_ID+'/access/'));
+ if(String(url).includes('/usage?'))return Response.json({success:true,result:{apps:[{id:vcApp}],cross_account:[]},result_info:{total_count:1}});
+ if(String(url).endsWith('/apps/'+vcApp))return Response.json({success:true,result:{id:vcApp,type:'self_hosted',domain:vcHost,policies:[{id:vcPolicy}],session_duration:'24h'}});
+ if(opt.method==='PUT'){puts++;vcData={...vcData,...JSON.parse(opt.body)}}
+ return Response.json({success:true,result:vcData});
+};
+const vc=(label,status,opts={})=>call(label,'/api/editor/viewers',status,{config:vcEnv,token:result.token,...opts});
+await vc('viewer disabled',503,{method:'GET',config:env});
+await vc('viewer anonymous denied',401,{method:'GET',token:undefined});
+await vc('viewer pending denied',401,{method:'GET',token:recurring.pending});
+await vc('viewer cross origin denied',403,{requestOrigin:'https://other.example.test'});
+assert.equal(calls,0);
+const vl=await vc('viewer list',200,{method:'GET'});
+const vt={operation:'add',email:'two@example.test',revision:vl.revision};
+await vc('viewer mutation without grant',403,{body:vt});
+const fixtureFresh=rand(),t=Math.floor(Date.now()/1000),generation=db.prepare('SELECT generation FROM credentials').get().generation;
+db.prepare('INSERT INTO editor_sessions(token_hash,role,generation,expires_at,last_seen_at,mfa_verified) VALUES(?,?,?,?,?,1)').run(createHash('sha256').update(fixtureFresh).digest('hex'),'admin',generation,t+21600,t);
+const vg=await call('viewer target-bound grant','/api/editor/reauth',200,{config:vcEnv,token:result.token,body:{action:'viewer-change',freshToken:fixtureFresh,target:vt}});
+const vh={'X-Editor-Action-Grant':vg.grant};
+await vc('viewer grant wrong email denied',403,{headers:vh,body:{...vt,email:'wrong@example.test'}});
+await vc('viewer grant wrong operation denied',403,{headers:vh,body:{...vt,operation:'remove'}});
+await vc('viewer update with grant',200,{headers:vh,body:vt});
+await vc('viewer grant replay denied',403,{headers:vh,body:vt});assert.equal(puts,1);
+assert.equal(db.prepare("SELECT count(*) n FROM security_events WHERE event='viewer_admin_1_add_confirmed'").get().n,1);
+globalThis.fetch=originalFetch;
+reset();
 await call('logout all with grant','/api/editor/logout-all',200,{token:result.token,headers:{'X-Editor-Action-Grant':g.grant}});
 await call('current session revoked','/api/catalog',401,{method:'GET',token:result.token});
 await call('fresh proof revoked','/api/catalog',401,{method:'GET',token:fresh.token});

@@ -1,11 +1,11 @@
 // Sensitive actions require a second full authentication, without changing the current editor session.
-const actionLabels={'passkey-register':'パスキー登録','passkey-remove':'パスキー削除','recovery-rotate':'回復コード再発行','logout-all':'全端末ログアウト'};
-function editorStepUp(action){
+const actionLabels={'passkey-register':'パスキー登録','passkey-remove':'パスキー削除','recovery-rotate':'回復コード再発行','logout-all':'全端末ログアウト','viewer-change':'閲覧者の変更'};
+function editorStepUp(action,target){
  return new Promise((resolve,reject)=>{
   let done=false,busy=false;
   function finish(error,grant){if(done)return;done=true;modal.removeEventListener('close',closed);if(modal.open)modal.close();error?reject(error):resolve(grant)}
   function closed(){finish(Error('再認証を中止しました。'))}
-  async function bindFresh(freshToken){const r=await apiJSON('/editor/reauth',{method:'POST',data:{action,freshToken}});if(!r.grant)throw Error('再認証できませんでした。');finish(null,r.grant)}
+  async function bindFresh(freshToken){const r=await apiJSON('/editor/reauth',{method:'POST',data:{action,freshToken,...(target?{target}:{})}});if(!r.grant)throw Error('再認証できませんでした。');finish(null,r.grant)}
   const message=err=>{const el=$('#step-error');if(el)el.textContent=err.message||'認証に失敗しました。'};
   function controls(disabled){for(const el of modalBody.querySelectorAll('input,button'))el.disabled=disabled;busy=disabled}
   showDialog('<div class="cms-dialog"><h2>'+esc(actionLabels[action])+'の再認証</h2><p>操作を続行するには、パスキーまたはパスワードと認証アプリで再認証してください。</p><div class="form"><button class="primary" type="button" id="step-passkey">パスキーで再認証</button><form class="form" id="step-password"><label class="field">管理者メールアドレス<input name="email" type="email" autocomplete="username" required></label><label class="field">パスワード<input name="password" type="password" autocomplete="current-password" required maxlength="128"></label><label class="field">認証アプリのコード<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label><button class="secondary" type="submit">認証アプリで再認証</button></form><p class="form-error" id="step-error" role="alert"></p></div></div>');
