@@ -66,7 +66,8 @@ function compileEditor(){
  a=replaceOne(a,"const TAGS=['graphic','logo','web','editorial','goods','packaging'];","const TAGS=['graphic','logo','web','editorial','goods','packaging'];\n"+cmsView);
  a=replaceOne(a,"<h1>作品管理</h1>'+(sorting?","<h1>作品管理</h1>'+(sorting?");
  a=replaceOne(a,"+'</header>'+(sorting?","+'</header>'+(sorting?'':cmsTabs('works'))+(sorting?");
- a=replaceOne(a,"case 'settings':if(admin)renderSettings();break;","case 'settings':case 'cms-pages':await cmsOpen('pages');break;case 'cms-menu':await cmsOpen('menu');break;case 'cms-works':if(cmsLeave())renderAdmin();break;case 'cms-route':navigatePage(button.dataset.page);break;");
+ a=replaceOne(a,"+uploadPicker('batch-file','＋ 画像をまとめて追加',true)+","+uploadPicker('batch-file','＋ 画像をまとめて追加',true)+'<button class=\"secondary cms-full\" data-action=\"cms-work-media\">メディアから選択</button>'+");
+ a=replaceOne(a,"case 'settings':if(admin)renderSettings();break;","case 'settings':case 'cms-pages':await cmsOpen('pages');break;case 'cms-menu':await cmsOpen('menu');break;case 'cms-media':await cmsOpenMedia();break;case 'cms-works':if(cmsLeave())renderAdmin();break;case 'cms-route':navigatePage(button.dataset.page);break;");
  a=replaceOne(a,"case 'logout':button.disabled=true;","case 'logout':if(view.startsWith('cms-')&&!cmsLeave())break;button.disabled=true;");
  a=replaceOne(a,"clearLogin();draft=null;menu=false;gate()","clearLogin();cmsModel=null;cmsEditing=null;cmsMenuDraft=null;cmsSetPublic(null);draft=null;menu=false;gate()");
  return a.replaceAll('viewerToken','pendingToken')+'\n'+cmsEditor;
@@ -75,7 +76,7 @@ await fs.mkdir(outRoot,{recursive:true});
 for(const name of role==='all'?['public','editor']:[role]){
  const dir=path.join(outRoot,name);await fs.mkdir(dir);await fs.mkdir(path.join(dir,'assets'));
  const output=name==='public'?compilePublic():compileEditor();
- const page=replaceOne(html,'app.js?v=p0-stage4','app.js?v=cms-v1');
+ const page=replaceOne(html,'app.js?v=p0-stage4','app.js?v=cms-v2');
  await fs.writeFile(path.join(dir,'index.html'),name==='public'?page.replace(/<script src="vendor\/qrcode\.js[^"]*" defer><\/script>\n/,''):page);
  await fs.writeFile(path.join(dir,'app.js'),output);
  await fs.writeFile(path.join(dir,'style.css'),css.replaceAll("../c/artwork.webp","assets/artwork.webp").replaceAll("../c/archive-artwork.webp","assets/archive-artwork.webp")+'\n'+cmsStyle+(name==='editor'?'\n'+cmsEditorStyle:''));
