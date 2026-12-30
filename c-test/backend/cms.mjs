@@ -76,7 +76,11 @@ export async function cmsChange(db,v){
  if(!v||!Number.isInteger(v.revision)||v.revision<0)invalid();
  const current=await cmsState(db);
  if(current.revision!==v.revision)fail(409,'他の端末で変更されました。入力内容をコピーしてから一覧を再読み込みしてください。');
- const draft=current.draft,pub=current.published,action=v.action;
+ const draft=current.draft,pub=current.published,original=v.action;let action=original;
+ if(action==='restore-page-version'||action==='restore-menu-version'){
+  if(!Number.isInteger(v.version)||v.version<1)invalid();const row=await db.prepare('SELECT draft_json FROM cms_history WHERE revision=?').bind(v.version).first();if(!row)fail(404,'履歴がありません。');const old=parse(row.draft_json);
+  if(action==='restore-page-version'){if(!isId(v.id))invalid();const p=old.pages.find(x=>x.id===v.id&&!x.trashed);if(!p)fail(404,'ページ履歴がありません。');v={...v,page:p};action='save-page'}else{v={...v,menu:old.menu};action='save-menu'}
+ }
  if(action==='save-page'||action==='publish-page'){
   const page=await normalizePage(v.page,db);
   if(draft.pages.some(x=>x.id!==page.id&&x.slug===page.slug)||pub.pages.some(x=>x.id!==page.id&&x.slug===page.slug))fail(409,'このURLは既に使用されています。');
@@ -103,8 +107,8 @@ export async function cmsChange(db,v){
  if(new TextEncoder().encode(draftJSON).length>700000||new TextEncoder().encode(pubJSON).length>700000)fail(413,'CMSデータの容量上限に達しました。');
  const time=Math.floor(Date.now()/1000);
  const res=current.revision===0
- ?await db.prepare('INSERT INTO cms_state(id,revision,draft_json,published_json,updated_at) VALUES(1,1,?,?,?) ON CONFLICT(id) DO NOTHING').bind(draftJSON,pubJSON,time).run()
- :await db.prepare('UPDATE cms_state SET revision=revision+1,draft_json=?,published_json=?,updated_at=? WHERE id=1 AND revision=?').bind(draftJSON,pubJSON,time,current.revision).run();
+ ?await db.prepare('INSERT INTO cms_state(id,revision,draft_json,published_json,updated_at,last_action) VALUES(1,1,?,?,?,?) ON CONFLICT(id) DO NOTHING').bind(draftJSON,pubJSON,time,original).run()
+ :await db.prepare('UPDATE cms_state SET revision=revision+1,draft_json=?,published_json=?,updated_at=?,last_action=? WHERE id=1 AND revision=?').bind(draftJSON,pubJSON,time,original).run();
  if(res.meta.changes!==1)fail(409,'他の端末で変更されました。入力は保持されています。');
  return {revision:current.revision+1,draft,published:pub};
 }
