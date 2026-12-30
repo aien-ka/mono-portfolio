@@ -113,7 +113,7 @@ assert(await page.locator('#backup-restore').isDisabled());
 await page.locator('#backup-file').setInputFiles({name:'good.pfbackup',mimeType:'application/octet-stream',buffer:archive});
 await page.getByText('ファイルの検証が完了しました。',{exact:true}).waitFor();
 db.prepare('DELETE FROM assets WHERE id=?').run(detached);const assetsBefore=db.prepare('SELECT COUNT(*) n FROM assets').get().n;
-page.once('dialog',d=>d.accept());await click('#backup-restore');await page.getByText(/復元完了：作品/).waitFor();
+page.once('dialog',d=>d.accept());await click('#backup-restore');try{await page.getByText(/復元完了：作品/).waitFor()}catch(e){console.error('Backup UI status:',await page.locator('#backup-status').textContent());throw e}
 assert.equal(db.prepare('SELECT COUNT(*) n FROM assets').get().n,assetsBefore+1);assert.deepEqual(db.prepare('SELECT published_payload,publication_revision FROM catalog WHERE id=1').get(),beforeBackup);assert.deepEqual(db.prepare('SELECT published_json FROM cms_state WHERE id=1').get(),beforeCMS);
 console.log('PASS '+mode+' backup round trip, corrupted archive rejection and public snapshot isolation');
 console.log('PASS '+mode+' site settings, draft isolation, SEO, OG images, page and work metadata');
