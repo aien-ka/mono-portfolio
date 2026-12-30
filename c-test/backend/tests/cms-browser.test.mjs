@@ -54,6 +54,7 @@ const asset='11111111-1111-1111-1111-111111111111';db.prepare('INSERT INTO asset
 await click('[data-action="cms-media"]');await heading('メディア管理');await click('[data-cms-action="media-meta"]');await page.locator('#media-name').fill('Shared poster');await page.locator('#media-alt').fill('Poster');await click('[data-ops="save-media"]');await page.getByText('Shared poster',{exact:true}).waitFor();
 await click('[data-action="cms-pages"]');await page.getByRole('button',{name:/NEWS/}).click();await page.locator('#cms-add-type').selectOption('image');await click('[data-cms-action="add-block"]');await click('[data-cms-action="pick-image"]');await click('[data-ops="pick"]');assert.equal(await page.locator('[data-cms-block="2"][data-key="alt"]').inputValue(),'Poster');await click('[data-cms-action="save"]');await heading('ページ管理');
 await click('[data-action="cms-media"]');await heading('メディア管理');for(const width of [320,375,390,440]){await page.setViewportSize({width,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'media width '+width)}
-console.log('PASS '+mode+' recovery, history and media picker');
+await click('[data-action="cms-works"]');await heading('作品管理');await click('[data-action="new"]');await heading('作品を追加');await click('[data-action="cms-work-media"]');await click('[data-ops="pick"]');await page.locator('.image-tap[aria-pressed="true"]').waitFor();assert.equal(await page.locator('.image-tap img').getAttribute('data-asset'),asset);
+console.log('PASS '+mode+' recovery, history and media picker on pages and works');
 console.log('PASS '+mode+' CMS pages, fixed content, block edit/reorder, preview, private draft, publish, menu and browsing');
 }finally{await browser.close()}
