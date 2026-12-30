@@ -10,6 +10,7 @@
 - 編集：SECURITY-ACCESS-BOUNDARY.md記載の既存認証用secret、DB/BUCKET、EDITOR_ORIGIN、ACCESS_TEAM_DOMAIN、ACCESS_AUD、ACCESS_EMAILS。Accessの保護対象は編集ドメイン全体、 /api/* を含む。静的ファイルも署名検証する。別ホスト名・プレビューURLは許可しない。旧認証ドメインに紐づくパスキーは再登録が必要。
 - ログアウトは従来のアプリセッションを失効する。Cloudflare Access セッションも終了する場合はAccessの公式ログアウトURLを使用（同一チームの他アプリにも影響するため自動遷移しない）。実際の半端なセッションや認証切れ、失効動作を本番切替前に確認。
 - Pages単体で既存の通知Cronが使えると仮定しない。別Workerによる通知キュー配送と監視のバインディングを検証してから切り替える。
+- 追加の配備ガード: PORTFOLIO_PUBLIC_ENABLED / PORTFOLIO_EDITOR_ENABLED は未設定または0で閉鎖。1でのみ利用可能。検証用DB/R2以外と接続する前に所有者承認を得る。配備・閉鎖確認は SECURITY-DEPLOYMENT.md を参照。
 ## リリースゲート
 互換用の旧 c-test/index.html と app.js、従来のWorkerは残す。本番の旧エントリ、旧Sites APIやプレビュー経路を停止/保護しなければ分離は未完成。既存データの暗号化バックアップと復元、Cloudflare実JWT、Accessポリシー、両サイトの実ホスト、実機、通知、キャッシュ、別端末での公開反映を確認。元サイトの運用を変更する前に所有者が承認すること。
 参考: https://developers.cloudflare.com/pages/functions/advanced-mode/

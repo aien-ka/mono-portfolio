@@ -7,6 +7,7 @@ export function createEditorPages({verify=createAccessVerifier()}={}){
  return {async fetch(req,env,ctx){
   let config;try{config=editorConfig(env)}catch{return denied(503)}
   const url=new URL(req.url);if(url.origin!==config.origin)return denied(403);
+  if(env.PORTFOLIO_EDITOR_ENABLED!=='1')return denied(503);
   if(url.pathname==='/api'||url.pathname.startsWith('/api/'))return api.fetch(req,env,ctx);
   if(!paths.has(url.pathname)||!['GET','HEAD'].includes(req.method))return denied(404);
   if(!await verify(req,config))return denied(403);

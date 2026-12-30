@@ -7,6 +7,7 @@ import path from 'node:path';
 import {pathToFileURL,fileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
 import {chromium,webkit} from 'playwright';
+import {probeDeployment} from '../deployment-probe.mjs';
 const mode=process.argv[2]||'chromium';assert(['chromium','webkit'].includes(mode));
 const front=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..'),dist=path.join(front,'dist'),temp=await fs.mkdtemp(path.join(os.tmpdir(),'works-split-fixture-')),configPath=path.join(temp,'wrangler.json');
 await fs.writeFile(configPath,JSON.stringify({name:'works-split-fixture',compatibility_date:'2025-09-01',d1_databases:[{binding:'DB',database_name:'fixture-db',database_id:randomUUID(),remote:false}],r2_buckets:[{binding:'BUCKET',bucket_name:'fixture-bucket',remote:false}]}));
@@ -27,10 +28,18 @@ const sha=b=>createHash('sha256').update(b).digest('hex');
 
 
 function assets(role){return {async fetch(req){const u=new URL(req.url),name=u.pathname==='/'?'index.html':u.pathname.slice(1),f=path.join(dist,role,name);try{const bytes=await fs.readFile(f);const type=name.endsWith('.js')?'application/javascript':name.endsWith('.css')?'text/css':name.endsWith('.webp')?'image/webp':'text/html';return new Response(bytes,{headers:{'Content-Type':type}})}catch{return new Response(null,{status:404})}}}}
-const pubEnv={DB:env.DB,BUCKET:env.BUCKET,PUBLIC_API_ORIGIN:publicOrigin,PUBLIC_FRONTEND_ORIGIN:publicOrigin,ASSETS:assets('public')},editEnv={...env,ASSETS:assets('editor')};
+const pubEnv={DB:env.DB,BUCKET:env.BUCKET,PUBLIC_API_ORIGIN:publicOrigin,PUBLIC_FRONTEND_ORIGIN:publicOrigin,PORTFOLIO_PUBLIC_ENABLED:'1',ASSETS:assets('public')},editEnv={...env,PORTFOLIO_EDITOR_ENABLED:'1',ASSETS:assets('editor')};
 try{
  pub=(await import(pathToFileURL(path.join(dist,'public','_worker.js')).href)).default;edit=(await import(pathToFileURL(path.join(dist,'editor','_worker.js')).href)).default;
  for(const f of ['0000_initial.sql','0001_sessions.sql','0002_mfa.sql','0003_security_notifications.sql']){const sql=await fs.readFile(path.join(front,'backend',f),'utf8');for(const s of sql.split('--> statement-breakpoint').map(x=>x.trim()).filter(Boolean))await env.DB.prepare(s).run()}
+ const lockedPub={...pubEnv,PORTFOLIO_PUBLIC_ENABLED:'0'},lockedEdit={...editEnv,PORTFOLIO_EDITOR_ENABLED:'0'};
+ const fixtureFetch=(pe,ee)=>(url,init)=>{assert.equal(init.method,'GET');assert.equal(init.redirect,'manual');assert.equal(init.credentials,'omit');const req=new Request(url,init);return new URL(url).origin===origin?edit.fetch(req,ee):pub.fetch(req,pe)};
+ const probeOptions={publicOrigin,editorOrigin:origin,teamOrigin:issuer};
+ for(const flag of [undefined,'0','true']){assert.equal((await pub.fetch(new Request(publicOrigin+'/api/catalog'),{...pubEnv,PORTFOLIO_PUBLIC_ENABLED:flag})).status,503);assert.equal((await edit.fetch(new Request(origin+'/api/health',{headers:{'Cf-Access-Jwt-Assertion':valid}}),{...editEnv,PORTFOLIO_EDITOR_ENABLED:flag})).status,503)}
+ const locked=await probeDeployment({...probeOptions,mode:'locked',fetchImpl:fixtureFetch(lockedPub,lockedEdit)});assert.equal(locked.checks,8);
+ await assert.rejects(probeDeployment({...probeOptions,mode:'locked',fetchImpl:fixtureFetch(pubEnv,editEnv)}),/public lock/);
+ await assert.rejects(probeDeployment({...probeOptions,mode:'enabled',fetchImpl:async(url,init)=>new URL(url).origin===origin?new Response(null,{status:302,headers:{Location:'https://unexpected.invalid/'}}):fixtureFetch(pubEnv,editEnv)(url,init)}),/anonymous editor route/);
+ console.log('PASS '+mode+' release flags default closed, read-only preflight detects wrong gate and redirects');
  const publicScript=await fs.readFile(path.join(dist,'public','app.js'),'utf8');assert(!/sessionStorage|adminToken|viewerToken|\/mfa\/|\/upload|data-action="manage"/.test(publicScript));await assert.rejects(fs.access(path.join(dist,'public','vendor','qrcode.js')));
  assert.equal((await edit.fetch(new Request(origin+'/'),editEnv)).status,403);assert.equal((await edit.fetch(new Request(origin+'/app.js'),editEnv)).status,403);assert.equal((await edit.fetch(new Request(origin+'/api/catalog'),editEnv)).status,403);
  assert.equal((await pub.fetch(new Request(publicOrigin+'/_worker.js'),pubEnv)).status,404);assert.equal((await pub.fetch(new Request(publicOrigin+'/api/admin'),pubEnv)).status,404);console.log('PASS '+mode+' separate bundle and protected static/API routes');
@@ -61,4 +70,7 @@ try{
  await e.getByRole('button',{name:'Fixture draft、編集'}).click();await heading('作品を編集');await e.locator('[data-field=title]').fill('Fixture published');await click('[data-action=publish]');await heading('作品管理');await e.getByRole('button',{name:'Fixture published、編集'}).waitFor();
  await p.reload();await p.locator('.work').waitFor();assert.equal(await p.locator('.work-title').textContent(),'Fixture published');await p.locator('[data-tag=logo]').click();assert.equal(await p.locator('.work').count(),0);await p.locator('[data-tag=graphic]').click();await p.locator('.work').click();await p.locator('#modal[open]').waitFor();await p.waitForFunction(()=>{const img=document.querySelector('#modal img');return img?.complete&&img.naturalWidth>0});await p.locator('#modal .close').click();assert.equal(await p.locator('#modal[open]').count(),0);
  for(const width of [320,375,390,440]){await p.setViewportSize({width,height:844});assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'public layout at '+width)}assert.deepEqual(badRequests,[]);console.log('PASS '+mode+' publication immediately visible on separate browser, category and modal');
+ const enabled=await probeDeployment({...probeOptions,mode:'enabled',fetchImpl:fixtureFetch(pubEnv,editEnv)});assert.equal(enabled.works,1);assert.equal(enabled.checks,16);
+ await assert.rejects(probeDeployment({...probeOptions,mode:'enabled',fetchImpl:async(url,init)=>url===publicOrigin+'/api/catalog'?Response.json({role:'public',works:[{status:'draft'}]},{headers:{'Cache-Control':'no-store'}}):fixtureFetch(pubEnv,editEnv)(url,init)}),/unexpected records/);
+ console.log('PASS '+mode+' enabled deployment read-only probe and draft leak negative control');
 }finally{globalThis.fetch=originalFetch;if(browser)await browser.close();await runtime.dispose();await fs.rm(temp,{recursive:true,force:true})}
