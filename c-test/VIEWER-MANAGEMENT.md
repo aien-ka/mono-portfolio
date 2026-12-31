@@ -26,3 +26,6 @@
 - 無効化は VIEWER_MANAGEMENT_ENABLED=0 と再デプロイ。トークンを失効し、必要ならダッシュボードで手動管理。登録済みメールは残る。
     
 参考: https://developers.cloudflare.com/api/zero-trust/access/policies/usage/methods/get/ ・ https://developers.cloudflare.com/api/zero-trust/access/policies/methods/update/ ・ https://developers.cloudflare.com/api/zero-trust/access/applications/methods/get/
+
+## 依存関係のセキュリティ
+2026-12-31: Wrangler 4.177.0 → Miniflare 5.20261217.1 → ws 8.23.1 に起因するHighの監査指摘3件を確認。Miniflare配下のwsのみを8.23.4へ固定（npm overrides）。Wranglerのダウングレードや監査除外は行わない。lockfileはnpmで生成した差分に準拠。開発依存関係も含めたnpm auditをCIの必須検査とする。将来のWrangler更新時は上流の修正を確認し、不要になったoverrideを削除して全試験を再実行する。

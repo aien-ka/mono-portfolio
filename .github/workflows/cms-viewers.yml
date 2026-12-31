@@ -15,10 +15,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Generate and inspect compatible lockfile (temporary)
-        run: |
-          npm install --prefix c-test/backend --package-lock-only --ignore-scripts --no-audit
-          git diff -- c-test/backend/package-lock.json
       - run: npm ci --prefix c-test/backend --ignore-scripts
       - run: npm ls --prefix c-test/backend ws --all
       - run: npm audit --prefix c-test/backend --audit-level=high --json
