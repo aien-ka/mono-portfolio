@@ -27,9 +27,10 @@ export async function viewerTargetHash(value){return viewerDigest(JSON.stringify
 const sorted=x=>Array.isArray(x)?x.map(sorted):record(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,sorted(x[k])])):x;
 const stable=x=>JSON.stringify(sorted(x));
 const writeKeys=['name','decision','include','require','exclude','session_duration','approval_groups','approval_required','connection_rules','isolation_required','mfa_config','policy_resolution_account_id','purpose_justification_prompt','purpose_justification_required'];
-const readKeys=['id','created_at','updated_at','reusable','app_count','account_id','precedence'];
+// Cloudflare returns uid as a read-only alias of id on reusable policies.
+const readKeys=['id','uid','created_at','updated_at','reusable','app_count','account_id','precedence'];
 function policyBody(p,c){
- if(!record(p)||p.id!==c.policy||p.reusable===false||p.app_count!==undefined&&p.app_count!==1||p.account_id!==undefined&&p.account_id!==c.account||p.decision!=='allow'||typeof p.name!=='string'||!p.name||!Array.isArray(p.include)||!p.include.length||p.include.length>1000||Object.keys(p).some(k=>!writeKeys.includes(k)&&!readKeys.includes(k)))unsafe();
+ if(!record(p)||p.id!==c.policy||p.uid!==undefined&&p.uid!==p.id||p.reusable===false||p.app_count!==undefined&&p.app_count!==1||p.account_id!==undefined&&p.account_id!==c.account||p.decision!=='allow'||typeof p.name!=='string'||!p.name||!Array.isArray(p.include)||!p.include.length||p.include.length>1000||Object.keys(p).some(k=>!writeKeys.includes(k)&&!readKeys.includes(k)))unsafe();
  const emails=p.include.map(r=>{if(!record(r)||Object.keys(r).length!==1||!record(r.email)||Object.keys(r.email).length!==1||typeof r.email.email!=='string')unsafe();try{return viewerEmail(r.email.email)}catch{unsafe()}});
  if(new Set(emails).size!==emails.length||['require','exclude'].some(k=>p[k]!=null&&(!Array.isArray(p[k])||p[k].length)))unsafe();
  const body=Object.fromEntries(writeKeys.filter(k=>Object.hasOwn(p,k)&&p[k]!=null).map(k=>[k,p[k]]));
