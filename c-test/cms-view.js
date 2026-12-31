@@ -24,9 +24,20 @@ function cmsBlocksMarkup(blocks){
   return '';
  }).join('');
 }
-function cmsContact(fields={}){const mail=fields.email||pageSettings.email,instagram=fields.instagram===undefined?pageSettings.instagram:fields.instagram;return '<section class="info-section contact-section"><p>'+esc(fields.intro===undefined?'お仕事のご依頼・お問い合わせ':fields.intro)+'</p><a class="email-link" href="mailto:'+esc(mail)+'">'+esc(mail)+'</a>'+(safeURL(instagram)?'<a class="instagram-link" href="'+esc(safeURL(instagram))+'" aria-label="Instagram"><span class="instagram-camera" aria-hidden="true"><span></span></span></a>':'')+'</section>'}
+const CMS_UI_DEFAULTS={
+ acceptance:'個人・法人を問わず、デザインのご依頼・ご相談を承っております。制作内容やご予算に応じて、柔軟に対応いたします。',
+ copyrightPolicy:'当サイトに掲載している作品・画像等の著作権は、制作者または各権利者に帰属します。\n\n権利者の許可のない転載・複製・改変・二次利用、および生成AIの学習用データとしての利用はご遠慮ください。',
+ responseNote:'お問い合わせには、3営業日を目安に返信いたします。\n\nInstagramのDMからご連絡いただくと、より早くお返事できるかと思います！'
+};
+function cmsSocialURL(value){try{const u=new URL(value);return u.protocol==='https:'&&!u.username&&!u.password?u.href:''}catch{return ''}}
+function cmsSocialLinks(fields={}){if(Array.isArray(fields.socialLinks))return fields.socialLinks;const url=fields.instagram===undefined?pageSettings.instagram:fields.instagram;return cmsSocialURL(url)?[{name:'Instagram',icon:'instagram',url,visible:true}]:[]}
+function cmsSocialIcon(icon){return icon==='instagram'?'<span class="instagram-camera" aria-hidden="true"><span></span></span>':icon==='discord'?'<span class="social-discord" aria-hidden="true">D</span>':'<span class="social-external" aria-hidden="true">↗</span>'}
+let cmsPendingCategory='';
+function cmsDetailTags(w,preview){const tags=TAGS.filter(t=>w.tags?.includes(t));return tags.length?'<div class="detail-categories" aria-label="作品カテゴリー">'+tags.map(t=>preview?'<span>'+esc(t)+'</span>':'<button type="button" data-detail-category="'+esc(t)+'">'+esc(t)+'</button>').join('')+'</div>':''}
+function cmsInfoFooter(){return '<footer class="footer"><span class="copyright">'+esc(cmsCopyright())+'</span></footer>'}
+function cmsContact(fields={}){const mail=fields.email||pageSettings.email;return '<section class="info-section contact-section"><p>'+esc(fields.intro===undefined?'お仕事のご依頼・お問い合わせ':fields.intro)+'</p><a class="email-link" href="mailto:'+esc(mail)+'">'+esc(mail)+'</a><div class="contact-socials">'+cmsSocialLinks(fields).filter(x=>x.visible&&cmsSocialURL(x.url)).map(x=>'<a class="social-link" href="'+esc(cmsSocialURL(x.url))+'" aria-label="'+esc(x.name)+'">'+cmsSocialIcon(x.icon)+'<span>'+esc(x.name)+'</span></a>').join('')+'</div>'+aboutParagraphs(fields.responseNote===undefined?CMS_UI_DEFAULTS.responseNote:fields.responseNote)+'</section>'}
 function cmsPageBody(slug,page){
- if(slug==='about')return aboutMarkup({...pageSettings,...page?.fields})+cmsBlocksMarkup(page?.blocks);
+ if(slug==='about'){const fields=page?.fields||{},policy=fields.copyrightPolicy===undefined?CMS_UI_DEFAULTS.copyrightPolicy:fields.copyrightPolicy;return aboutMarkup({...pageSettings,...fields})+cmsBlocksMarkup(page?.blocks)+(policy?'<section class="info-section about-section"><h2 class="info-heading">Copyright &amp; AI Policy</h2>'+aboutParagraphs(policy)+'</section>':'')}
  if(slug==='contact')return cmsContact(page?.fields)+cmsBlocksMarkup(page?.blocks);
  if(!page)return '<p class="about-text">ページが見つかりません。</p>';
  return '<section class="info-section cms-content">'+cmsBlocksMarkup(page.blocks)+'</section>';

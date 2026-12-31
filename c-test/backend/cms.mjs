@@ -45,10 +45,15 @@ export async function normalizePage(page,db){
  const refs=[...new Set(blocks.filter(b=>b.type==='image').map(b=>b.asset))];
  for(const asset of refs)if(!await db.prepare('SELECT id FROM assets WHERE id=?').bind(asset).first())fail(400,'登録されていない画像があります。');
  let fields={};
- if(id==='about')for(const key of ABOUT)fields[key]=string(page.fields?.[key],8000);
+ if(id==='about'){for(const key of ABOUT)fields[key]=string(page.fields?.[key],8000);for(const key of ['acceptance','copyrightPolicy'])if(page.fields?.[key]!==undefined)fields[key]=string(page.fields[key],8000)}
  if(id==='contact'){
   const email=string(page.fields?.email,254,true).trim();if(!/^[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(email))invalid();
   fields={intro:string(page.fields?.intro,4000),email,instagram:page.fields?.instagram?url(page.fields.instagram):''};
+  if(page.fields?.responseNote!==undefined)fields.responseNote=string(page.fields.responseNote,4000);
+  if(page.fields?.socialLinks!==undefined){
+   const rows=page.fields.socialLinks;if(!Array.isArray(rows)||rows.length>20)invalid();
+   fields.socialLinks=rows.map(r=>{if(!r||!['instagram','discord','link'].includes(r.icon)||typeof r.visible!=='boolean')invalid();const name=string(r.name,80,true).trim(),href=url(r.url);if(!href.startsWith('https://'))invalid();return {name,icon:r.icon,url:href,visible:r.visible}});
+  }
  }
  return {id,slug,title,blocks,fields,trashed:false,...(page.seo===undefined?{}:{seo:normalizePageSEO(page.seo)})};
 }
@@ -78,7 +83,10 @@ export async function cmsState(db){
 export async function cmsPublic(db){
  const session=typeof db.withSession==='function'?db.withSession('first-primary'):db;
  const row=await session.prepare('SELECT published_json FROM cms_state WHERE id=1').first();
- return row?parse(row.published_json):empty();
+ const snapshot=row?parse(row.published_json):empty();
+ // Invisible SNS links remain in the authenticated CMS, not in the viewer API.
+ snapshot.pages=snapshot.pages.map(p=>{if(p.id!=='contact'||!Array.isArray(p.fields?.socialLinks))return p;const {instagram,...fields}=p.fields;return {...p,fields:{...fields,socialLinks:fields.socialLinks.filter(r=>r.visible)}}});
+ return snapshot;
 }
 export const cmsUsesAsset=(data,id)=>data.settings?.shareImage===id||data.pages.some(p=>p.blocks.some(b=>b.type==='image'&&b.asset===id));
 export const validTargets=pages=>new Set(['home','about','contact',...pages.filter(p=>!p.trashed).map(p=>p.id)]);

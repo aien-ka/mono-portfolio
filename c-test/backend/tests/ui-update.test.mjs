@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {normalizePage,cmsPublic} from '../cms.mjs';
+const db={prepare:()=>({first:async()=>null})};
+const about={id:'about',slug:'about',title:'ABOUT',blocks:[],fields:{profile:'Existing profile',activities:'Existing activities',price:'',process:'',information:''}};
+assert.deepEqual((await normalizePage(about,db)).fields,about.fields);
+const extended={...about,fields:{...about.fields,acceptance:'New copy',copyrightPolicy:''}};
+assert.deepEqual((await normalizePage(extended,db)).fields,extended.fields);
+const contact={id:'contact',slug:'contact',title:'CONTACT',blocks:[],fields:{intro:'Original',email:'user@example.test',instagram:'https://instagram.com/example',responseNote:'New copy',socialLinks:[{name:'Instagram',icon:'instagram',url:'https://instagram.com/example',visible:true},{name:'Private',icon:'link',url:'https://example.test/private',visible:false}]}};
+const normalized=await normalizePage(contact,db);
+assert.deepEqual(normalized.fields,contact.fields);
+for(const url of ['javascript:alert(1)','http://example.test','https://user:pass@example.test/'])await assert.rejects(normalizePage({...contact,fields:{...contact.fields,socialLinks:[{name:'Bad',icon:'link',url,visible:true}]}},db),{status:400});
+const snapshot={pages:[normalized],menu:null};
+const publicSnapshot=await cmsPublic({prepare:()=>({first:async()=>({published_json:JSON.stringify(snapshot)})})});
+assert.equal(publicSnapshot.pages[0].fields.socialLinks.length,1);
+assert(!JSON.stringify(publicSnapshot).includes('/private'));
+assert.equal(snapshot.pages[0].fields.socialLinks.length,2);
+console.log('PASS UI CMS fields, legacy compatibility, HTTPS-only links and hidden SNS privacy');
