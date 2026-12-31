@@ -21,6 +21,7 @@ try{
  await check('valid assertion direct API',api.fetch(req('/api/catalog',valid),env),200);
  const doc=await pages.fetch(req('/',valid),env);assert.equal(doc.status,200);assert.match(doc.headers.get('Cache-Control'),/private.*max-age=0/);assert.match(doc.headers.get('X-Robots-Tag'),/noindex/);assert.match(doc.headers.get('Content-Security-Policy'),/frame-ancestors 'none'/);n++;
  await check('valid assertion through Pages API',pages.fetch(req('/api/catalog',valid),env),200);
+ await check('handbook absent from public Pages',pages.fetch(req('/api/editor/handbook',valid),env),404);
  await check('Access blocks search sitemap',pages.fetch(req('/sitemap.xml',valid),env),404);
  await check('Access denies administrator bearer',api.fetch(req('/api/catalog',valid,{Authorization:'Bearer invalid'}),env),403);
  await check('direct API disable switch',api.fetch(req('/api/catalog',valid),{...env,PORTFOLIO_PUBLIC_ENABLED:'0'}),503);

@@ -1,0 +1,48 @@
+name: Pre-release quality gate (isolated)
+on:
+  push:
+    branches: [quality/pre-release-20261231]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --prefix c-test/backend --ignore-scripts
+      - run: npm audit --prefix c-test/backend --audit-level=high
+      - name: Isolated API, authentication, security and recovery
+        run: |
+          set -e
+          for suite in kdf-runtime image-validation viewer-management editor-auth editor-passkey public-access cms quality-recovery; do
+            node "c-test/backend/tests/${suite}.test.mjs"
+          done
+      - name: Verify design files and split builds
+        run: |
+          git diff --exit-code df0d0dc5535e442507a2b8d6c6199095247b9231 -- c-test/style.css c-test/cms-view.css c-test/index.html
+          node c-test/build-split.mjs all
+          node --check c-test/dist/editor/app.js
+          node --check c-test/dist/public/app.js
+          if grep -E 'editor/handbook|運用マニュアル|EDITOR_HANDBOOK|viewer-management|editor/viewers|VIEWER_CF_API_TOKEN|viewer-change' c-test/dist/public/app.js c-test/dist/public/_worker.js; then exit 1; fi
+      - name: Build unchanged baseline for visual comparisons
+        run: |
+          git worktree add --detach /tmp/portfolio-quality-baseline df0d0dc5535e442507a2b8d6c6199095247b9231
+          ln -s "$GITHUB_WORKSPACE/c-test/backend/node_modules" /tmp/portfolio-quality-baseline/c-test/backend/node_modules
+          node /tmp/portfolio-quality-baseline/c-test/build-split.mjs public /tmp/portfolio-quality-baseline-dist
+      - run: npx --prefix c-test/backend playwright install --with-deps chromium webkit
+      - run: node c-test/backend/tests/cms-browser.test.mjs chromium
+      - run: node c-test/backend/tests/cms-browser.test.mjs webkit
+      - run: node c-test/backend/tests/quality-design.test.mjs chromium /tmp/portfolio-quality-baseline-dist/public
+      - run: node c-test/backend/tests/quality-design.test.mjs webkit /tmp/portfolio-quality-baseline-dist/public
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: quality-gate-screens
+          path: cms-ux-screens/
+          if-no-files-found: ignore

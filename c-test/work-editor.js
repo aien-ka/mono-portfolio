@@ -57,9 +57,10 @@ function workRecoveryFlush(){
  if(!s||!draft||!dirty)return Promise.resolve(true);
  if(s.generation===0)s.generation=1;
  if(s.version>0&&s.savedGeneration===s.generation)return Promise.resolve(true);
- const generation=s.generation;let payload;try{payload=workRecoveryCapture()}catch(e){workRecoveryState(s,'自動保存失敗：'+(e.message||'入力内容を確認してください。'));return Promise.resolve(false)}
+ const generation=s.generation,token=adminToken;let payload;try{payload=workRecoveryCapture()}catch(e){workRecoveryState(s,'自動保存失敗：'+(e.message||'入力内容を確認してください。'));return Promise.resolve(false)}
  workRecoveryState(s,'復旧データを保存中…');
  workRecoveryQueue=workRecoveryQueue.catch(()=>false).then(async()=>{
+  if(!admin||token!==adminToken||workRecoverySession!==s)return false;
   if(s.version>0&&s.savedGeneration>=generation)return true;
   const send=()=>apiJSON('/work-recovery',{method:'PUT',data:{action:'save',slot:s.slot,version:s.version,base_revision:s.baseRevision,base_exists:s.baseExists,payload}});
   try{

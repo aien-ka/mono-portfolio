@@ -14,7 +14,7 @@ for(const f of ['0000_initial.sql','0001_sessions.sql','0002_mfa.sql','0003_secu
 function prepare(sql){let args=[];return{bind(...a){args=a;return this},async first(){return db.prepare(sql).get(...args)},async run(){return{meta:{changes:Number(db.prepare(sql).run(...args).changes)}}},execute(){return{results:db.prepare(sql).all(...args)}},async all(){return this.execute()}}}
 const dir=new URL('../../dist/editor/',import.meta.url),files={'/':'index.html','/index.html':'index.html','/app.js':'app.js','/style.css':'style.css','/vendor/qrcode.js':'vendor/qrcode.js','/assets/artwork.webp':'assets/artwork.webp','/assets/archive-artwork.webp':'assets/archive-artwork.webp'};
 const rand=()=>randomBytes(32).toString('base64url'),env={EDITOR_ORIGIN:origin,EDITOR_ADMIN_EMAIL:email,PORTFOLIO_EDITOR_ENABLED:'1',BOOTSTRAP_PASSWORD:rand(),MFA_BOOTSTRAP_CODE:rand(),MFA_ENCRYPTION_KEY:rand(),PASSWORD_PEPPER:rand(),SESSION_SECRET:rand(),PASSKEY_ENABLED:'1',DB:{prepare,batch:async a=>{db.exec('BEGIN');try{const r=a.map(x=>x.execute());db.exec('COMMIT');return r}catch(e){db.exec('ROLLBACK');throw e}}},BUCKET:{get:async id=>db.prepare('SELECT id FROM assets WHERE id=?').get(id)?{body:Uint8Array.from(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAX+XDSwAAAABJRU5ErkJggg==','base64')),httpMetadata:{contentType:'image/png'}}:null,put:async()=>{},delete:async()=>{}},ASSETS:{fetch:async req=>{const name=files[new URL(req.url).pathname];if(!name)return new Response(null,{status:404});let data=readFileSync(new URL(name,dir));if(name==='index.html')data=Buffer.from(data.toString().replace(/<link[^>]*(?:fonts.googleapis.com|fonts.gstatic.com)[^>]*>/g,''));return new Response(data,{headers:{'Content-Type':name.endsWith('.js')?'application/javascript':name.endsWith('.css')?'text/css':name.endsWith('.webp')?'image/webp':'text/html; charset=utf-8'}})}}};
-const browser=await (mode==='chromium'?chromium:webkit).launch();
+const browser=await (mode==='chromium'?chromium:webkit).launch(mode==='chromium'&&process.env.PORTFOLIO_TEST_CHROMIUM?{executablePath:process.env.PORTFOLIO_TEST_CHROMIUM}:{});
 try{
 const ctx=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true}),page=await ctx.newPage(),app=createEditorPages();page.setDefaultTimeout(12000);
 await page.route('**/*',async route=>{const req=route.request();if(new URL(req.url()).origin!==origin)return route.abort();const method=req.method(),headers=await req.allHeaders();const response=await app.fetch(new Request(req.url(),{method,headers,body:['GET','HEAD'].includes(method)?undefined:req.postDataBuffer()||undefined}),env);await route.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:Buffer.from(await response.arrayBuffer())})});
@@ -67,6 +67,16 @@ await page.getByText('公開しました',{exact:true}).waitFor();
 await viewer.goto(publicOrigin);await viewer.locator('#site-menu-button').click();await viewer.getByRole('button',{name:'NEWS',exact:true}).click();await viewer.getByRole('heading',{name:'NEWS',exact:true}).waitFor();
 await viewer.goBack();await viewer.locator('#site-menu-button').waitFor();assert.equal(await viewer.getByRole('heading',{name:'NEWS',exact:true}).count(),0);
 await click('[data-action="cms-pages"]');await heading('ページ管理');await page.getByRole('button',{name:/NEWS/}).click();await heading('ページを編集');
+await page.locator('[data-cms-field="title"]').fill('Unsaved edit');
+// Test leave-before-autosave and network failure: declining discard must keep the edit open.
+await page.route('**/api/cms/recovery',async route=>{if(route.request().method()==='PUT')await route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'Fixture offline'})});else await route.fallback()});
+let leavePrompts=0;const onLeave=async d=>{leavePrompts++;if(leavePrompts===1)await d.accept();else await d.dismiss()};
+page.on('dialog',onLeave);await click('[data-cms-action="back"]');
+await page.getByText('自動保存失敗：下書きを保存してください',{exact:true}).waitFor();
+await page.locator('[data-cms-action="back"]:enabled').waitFor();page.off('dialog',onLeave);assert.equal(leavePrompts,2);
+assert.equal(await page.locator('[data-cms-field="title"]').inputValue(),'Unsaved edit');
+await page.unroute('**/api/cms/recovery');
+await page.locator('[data-cms-field="title"]').fill('Unsaved edit retry');
 await page.locator('[data-cms-field="title"]').fill('Unsaved edit');
 await page.getByText('復旧データを保存済み',{exact:true}).waitFor();
 page.once('dialog',d=>d.accept());await click('[data-cms-action="back"]');await heading('ページ管理');
@@ -142,6 +152,13 @@ assert.equal(db.prepare('SELECT COUNT(*) n FROM assets').get().n,assetsBefore+1)
 // Run UX-specific checks with illustrative fixture content, never production data.
 await click('[data-action="cms-site"]');await click('[data-ux-action="tools"]');await heading('運用・認証');
 assert.equal(await page.locator('[data-action="passkey-register"]').count(),1);assert.equal(await page.locator('[data-action="passkey-manage"]').count(),1);assert.equal(await page.locator('[data-action="recovery-rotate"]').count(),1);
+await click('[data-ux-action="handbook"]');await heading('運用マニュアル');
+assert.equal(await page.getByRole('heading',{name:'バックアップ・復元',exact:true}).count(),1);
+for(const width of [320,375,390,440,1280]){await page.setViewportSize({width,height:844});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'handbook width '+width)}
+await page.setViewportSize({width:390,height:844});await page.screenshot({path:'cms-ux-screens/'+mode+'-handbook-390.png',fullPage:true});
+await click('[data-ux-action="handbook-back"]');await heading('運用・認証');
+assert(await page.locator('[data-ux-action="handbook"]').evaluate(el=>el===document.activeElement));
+assert.equal(await viewer.evaluate(async()=>{const r=await fetch('/api/editor/handbook');return r.status}),404);
 await page.screenshot({path:'cms-ux-screens/'+mode+'-operations-390.png',fullPage:true});
 await click('[data-action="editor-sessions"]');await heading('ログイン中の端末');assert.equal(await page.getByText('現在の端末',{exact:true}).count(),1);
 page.once('dialog',d=>d.accept());await click('#logout-all');await page.getByRole('heading',{name:'全端末ログアウトの再認証'}).waitFor();

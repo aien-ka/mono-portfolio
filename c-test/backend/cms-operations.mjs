@@ -38,7 +38,6 @@ export async function recoveryChange(db,v){
  if(v.action!=='save'||!Number.isSafeInteger(v.base_revision)||v.base_revision<0||v.kind==='page'&&(!idValid(v.target)||v.payload?.id!==v.target||!Array.isArray(v.payload?.blocks))||v.kind==='menu'&&(v.target!=='menu'||!Array.isArray(v.payload))||!['page','menu'].includes(v.kind))bad();
  const raw=JSON.stringify(v.payload);if(new TextEncoder().encode(raw).length>700000)fail(413,'復旧データの上限に達しました。');
  // Keep incomplete form data separate from draft and published content.
- const existing=await db.prepare('SELECT slot FROM cms_recovery WHERE slot=?').bind(v.slot).first();
- if(!existing&&(await db.prepare('SELECT COUNT(*) n FROM cms_recovery').first()).n>=30)fail(409,'復旧データを整理してください（上限30件）。');
- await db.prepare('INSERT INTO cms_recovery(slot,kind,target,base_revision,payload,updated_at) VALUES(?,?,?,?,?,?) ON CONFLICT(slot) DO UPDATE SET kind=excluded.kind,target=excluded.target,base_revision=excluded.base_revision,payload=excluded.payload,updated_at=excluded.updated_at').bind(v.slot,v.kind,v.target,v.base_revision,raw,Math.floor(Date.now()/1000)).run();return {ok:true};
+ const saved=await db.prepare('INSERT INTO cms_recovery(slot,kind,target,base_revision,payload,updated_at) SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM cms_recovery WHERE slot=?) OR (SELECT COUNT(*) FROM cms_recovery)<30 ON CONFLICT(slot) DO UPDATE SET kind=excluded.kind,target=excluded.target,base_revision=excluded.base_revision,payload=excluded.payload,updated_at=excluded.updated_at RETURNING slot').bind(v.slot,v.kind,v.target,v.base_revision,raw,Math.floor(Date.now()/1000),v.slot).first();
+ if(!saved)fail(409,'復旧データを整理してください（上限30件）。');return {ok:true};
 }

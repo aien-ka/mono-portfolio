@@ -1,7 +1,7 @@
 // Editor only: Cloudflare remains the source of truth.
 let viewerListState=null,viewerBusy=false,viewerRequest=0;
 async function viewerOpen(){
- if(!admin||!adminToken||!cmsLeave())return;
+ if(!admin||!adminToken||!await cmsLeave())return;
  viewerListState=null;view='cms-viewers';viewerRender();
  await viewerRefresh();
 }

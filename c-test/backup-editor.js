@@ -73,8 +73,8 @@ async function backupRun(fn){
  if(cmsBusy)return;cmsBusy=true;const controls=[...app.querySelectorAll('button:not([disabled]),input:not([disabled]),select:not([disabled])')];controls.forEach(x=>x.disabled=true);
  try{await fn()}catch(e){backupStatus(e.message||'処理に失敗しました。')}finally{cmsBusy=false;controls.forEach(x=>x.disabled=false);const restore=document.getElementById('backup-restore');if(restore)restore.disabled=!backupInfo}
 }
-app.addEventListener('click',e=>{const b=e.target.closest('button[data-backup-action]');if(!b||b.disabled||!admin||cmsBusy)return;const action=b.dataset.backupAction;
- if(action==='open'){if(cmsLeave()){backupReset();backupRender()}return}
+app.addEventListener('click',async e=>{const b=e.target.closest('button[data-backup-action]');if(!b||b.disabled||!admin||cmsBusy)return;const action=b.dataset.backupAction;
+ if(action==='open'){if(await cmsLeave()){backupReset();backupRender()}return}
  if(view!=='cms-backup')return;
  if(action==='create')backupRun(backupCreate);if(action==='restore')backupRun(backupRestore);
 });

@@ -14,7 +14,7 @@ export function createEditorWorker(){
   if(env.PORTFOLIO_EDITOR_ENABLED!=='1')return denied(503);
   if(url.origin!==origin||requestOrigin&&requestOrigin!==origin||['cross-site','same-site'].includes(req.headers.get('Sec-Fetch-Site'))||req.method!=='GET'&&requestOrigin!==origin)return denied(403);
   const path=url.pathname,method=req.method;
-  if(!(method==='POST'&&post.has(path)||method==='PUT'&&(path==='/api/catalog'||path==='/api/cms'||path==='/api/media'||path==='/api/cms/recovery'||path==='/api/work-recovery'||path==='/api/backup')||method==='GET'&&(path==='/api/catalog'||path==='/api/cms'||path==='/api/media'||path==='/api/cms/recovery'||path==='/api/work-recovery'||path==='/api/backup'||path==='/api/cms/history'||path==='/api/passkey/list'||path==='/api/editor/sessions'||path==='/api/editor/viewers'||/^\/api\/assets\/[a-f0-9-]{36}$/.test(path))))return denied(404);
+  if(!(method==='POST'&&post.has(path)||method==='PUT'&&(path==='/api/catalog'||path==='/api/cms'||path==='/api/media'||path==='/api/cms/recovery'||path==='/api/work-recovery'||path==='/api/backup')||method==='GET'&&(path==='/api/catalog'||path==='/api/cms'||path==='/api/media'||path==='/api/cms/recovery'||path==='/api/work-recovery'||path==='/api/backup'||path==='/api/cms/history'||path==='/api/passkey/list'||path==='/api/editor/sessions'||path==='/api/editor/handbook'||path==='/api/editor/viewers'||/^\/api\/assets\/[a-f0-9-]{36}$/.test(path))))return denied(404);
   return protectResponse(await base.fetch(req,{...env,EDITOR_AUTH_MODE:'1'},ctx),{noStore:true,privateSite:true});
  },async scheduled(controller,env,ctx){return base.scheduled(controller,{...env,EDITOR_AUTH_MODE:'1'},ctx)}};
 }

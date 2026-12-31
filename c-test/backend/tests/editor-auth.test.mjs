@@ -27,6 +27,7 @@ function code(key,offset=0){let v=0,b=0,out=[];for(const c of key){v=(v<<5)|'ABC
 await call('editor login shell without Access','/',200,{method:'GET',handler:pages});
 await call('closed editor shell','/',503,{method:'GET',handler:pages,config:{...env,PORTFOLIO_EDITOR_ENABLED:'0'}});
 await call('anonymous catalog denied','/api/catalog',401,{method:'GET'});
+await call('anonymous handbook denied','/api/editor/handbook',401,{method:'GET',handler:pages});
 await call('cross origin rejected','/api/editor/login',403,{requestOrigin:'https://other.example.test'});
 await call('wrong host rejected','/api/editor/login',403,{host:'https://other.example.test'});
 await post('viewer login removed','/api/login',404,{password});
@@ -36,6 +37,7 @@ await post('wrong setup code rejected','/api/editor/setup',401,{email,password,a
 let p=await post('admin only initial setup','/api/editor/setup',200,{email,password,activationCode:env.BOOTSTRAP_PASSWORD});
 assert.equal(p.mode,'enroll');assert.ok(p.pending);assert.equal(p.token,undefined);
 await call('pending cannot read catalog','/api/catalog',401,{method:'GET',token:p.pending});
+await call('pending cannot read handbook','/api/editor/handbook',401,{method:'GET',token:p.pending});
 await call('pending cannot write catalog','/api/catalog',401,{method:'PUT',token:p.pending,body:{revision:0,works:[]}});
 await call('pending cannot read image','/api/assets/00000000-0000-0000-0000-000000000000',401,{method:'GET',token:p.pending});
 await post('pending cannot rotate recovery','/api/mfa/recovery/rotate',401,{},p.pending);
@@ -44,6 +46,8 @@ let en=await post('owner enrollment begins','/api/mfa/enroll/start',200,{challen
 let completed=await post('TOTP enrollment succeeds','/api/mfa/enroll/finish',200,{challenge:en.challenge,code:code(en.setupKey)},p.pending);
 assert.equal(completed.viewerToken,undefined);assert.equal(completed.recoveryCodes.length,8);
 await call('admin directly reads catalog','/api/catalog',200,{method:'GET',token:completed.token});
+const guide=await call('admin reads editor handbook','/api/editor/handbook',200,{method:'GET',token:completed.token,handler:pages});assert.equal(guide.sections.length,5);
+await call('handbook not exposed through legacy worker','/api/editor/handbook',404,{method:'GET',token:completed.token,handler:legacy});
 await call('admin writes draft','/api/catalog',200,{method:'PUT',token:completed.token,body:{revision:0,action:'save',work:{id:'fixture',title:'Fixture',tags:['graphic'],status:'draft',thumb:{art:'a',paper:'#ffffff'},blocks:[]}}});
 await call('editor token invalid on legacy entry','/api/catalog',401,{method:'GET',token:completed.token,handler:legacy});
 reset();
@@ -57,6 +61,7 @@ let a=await post('fresh TOTP succeeds','/api/mfa/verify',200,{challenge:p.challe
 await call('MFA admin sees draft','/api/catalog',200,{method:'GET',token:a.token});
 await call('logout','/api/logout',200,{token:a.token});
 await call('logout invalidates token','/api/catalog',401,{method:'GET',token:a.token});
+await call('logged out handbook denied','/api/editor/handbook',401,{method:'GET',token:a.token});
 reset();p=await post('recovery starts with password','/api/editor/login',200,{email,password});
 let re=await post('valid recovery code allows re-enrollment','/api/mfa/enroll/start',200,{challenge:p.challenge,mode:'recovery',recoveryCode:completed.recoveryCodes[0]},p.pending);
 let result=await post('new TOTP required to finish recovery','/api/mfa/enroll/finish',200,{challenge:re.challenge,code:code(re.setupKey)},p.pending);

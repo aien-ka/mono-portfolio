@@ -40,12 +40,19 @@ async function dbWrite(list,record=pageRecord){if(!admin||!adminToken)throw Erro
 function checkNew(p,c){if(Array.from(p).length<15||p.length>128)throw Error('15〜128文字のパスワードを設定してください。');if(p!==c)throw Error('確認用パスワードが一致しません。')}
 function loadAsset(el){
  const id=el.dataset.asset;if(!id||el.dataset.loading||!viewerToken)return;el.dataset.loading='1';
- if(!assetCache.has(id)){const task=api('/assets/'+encodeURIComponent(id)).then(r=>r.blob()).then(blob=>URL.createObjectURL(blob));assetCache.set(id,task);task.catch(()=>assetCache.delete(id))}
- assetCache.get(id).then(url=>{if(el.isConnected)el.src=url}).catch(()=>{el.alt+='（読み込み失敗）';el.classList.add('image-error')})
+ if(!assetCache.has(id)){const task=api('/assets/'+encodeURIComponent(id)).then(r=>r.blob()).then(blob=>URL.createObjectURL(blob));assetCache.set(id,task);task.catch(()=>{if(assetCache.get(id)===task)assetCache.delete(id)})}
+ const task=assetCache.get(id);
+ task.then(url=>{if(el.isConnected&&el.dataset.asset===id&&assetCache.get(id)===task)el.src=url}).catch(()=>{if(el.isConnected&&el.dataset.asset===id){el.alt+='（読み込み失敗）';el.classList.add('image-error')}})
 }
-const lazy=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting){lazy.unobserve(e.target);loadAsset(e.target)}}),{rootMargin:'180px'});const watch=new MutationObserver(()=>document.querySelectorAll('img[data-asset]:not([data-loading])').forEach(el=>lazy.observe(el)));watch.observe(document.body,{childList:true,subtree:true});
+// Observe only new image nodes; release removed nodes and preserve lazy loading.
+const assetSelector='img[data-asset]:not([data-loading])';
+const lazy=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting){lazy.unobserve(e.target);if(e.target.isConnected)loadAsset(e.target)}}),{rootMargin:'180px'}):null;
+function assetNodes(node,selector,fn){if(node.nodeType!==1)return;if(node.matches(selector))fn(node);node.querySelectorAll(selector).forEach(fn)}
+function observeAsset(el){if(!el.isConnected)return;if(lazy)lazy.observe(el);else loadAsset(el)}
+document.querySelectorAll(assetSelector).forEach(observeAsset);
+const watch=new MutationObserver(records=>{for(const r of records){for(const node of r.removedNodes)assetNodes(node,'img[data-asset]',el=>{if(!el.isConnected)lazy?.unobserve(el)});for(const node of r.addedNodes)assetNodes(node,assetSelector,observeAsset)}});watch.observe(document.body,{childList:true,subtree:true});
 function notify(message){const t=$('#toast');t.textContent=message;t.classList.add('visible');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('visible'),2700)}
-const safeURL=s=>{try{let u=new URL(s);return ['https:','http:'].includes(u.protocol)?u.href:''}catch{return ''}};
+const safeURL=s=>{try{let u=new URL(s);return ['https:','http:'].includes(u.protocol)&&!u.username&&!u.password?u.href:''}catch{return ''}};
 const artTypes=['a','b','c','d','e','f','g','h','i','j','logo','web'];
 function artMarkup(image,alt='作品画像'){const im=image||{};if(typeof im.asset==='string'&&/^[a-f0-9-]{36}$/.test(im.asset))return '<img data-asset="'+esc(im.asset)+'" alt="'+esc(alt)+'" loading="lazy">';const art=artTypes.includes(im.art)?im.art:'a';const paper=/^#[0-9a-fA-F]{6}$/.test(im.paper)?im.paper:'#eeeeee';return '<span class="artboard" data-art="'+art+'" style="--paper:'+paper+'" role="img" aria-label="'+esc(alt)+'">'+(art==='logo'?'<span class="logo-art">morrow.</span>':art==='web'?'<span class="site-sample"><b>STUDIO<br>JOURNAL.</b><span class="sprite f"></span><small>SELECTED WORKS / 01</small></span>':'<span class="sprite '+art+'"></span>')+'</span>'}
 // Store new fields in a reserved paragraph to keep the existing server's block schema intact.
@@ -128,7 +135,7 @@ function startEdit(w){uploadMessage='';uploadErrors=[];sortMode=false;dirty=fals
 const ratioCache=new Map();
 function isA4(w,h){return Number.isFinite(w)&&Number.isFinite(h)&&w>0&&h>0&&Math.abs((w/h)/(210/297)-1)<=.01}
 function coverEligibility(image){if(!image)return false;if(image.art&&!image.asset)return true;return ratioCache.get(image.asset)}
-async function verifyCover(image){const known=coverEligibility(image);if(known!==undefined)return known;const response=await api('/assets/'+encodeURIComponent(image.asset));const url=URL.createObjectURL(await response.blob());try{const img=new Image();img.src=url;await img.decode();const eligible=isA4(img.naturalWidth,img.naturalHeight);ratioCache.set(image.asset,eligible);return eligible}finally{URL.revokeObjectURL(url)}}
+async function verifyCover(image){const known=coverEligibility(image);if(known!==undefined)return known;const response=await api('/assets/'+encodeURIComponent(image.asset));const url=URL.createObjectURL(await response.blob());try{const img=await decodedImage(url);const eligible=isA4(img.naturalWidth,img.naturalHeight);ratioCache.set(image.asset,eligible);return eligible}finally{URL.revokeObjectURL(url)}}
 function selectCover(item){if(!item||item===coverItem||coverEligibility(item.image)!==true)return false;coverItem=item;draft.thumb=item.image;editingMeta.coverAlt=item.alt||'';dirty=true;return true}
 function syncEdit(){if(coverItem)draft.thumb=coverItem.image;draft.blocks=[...editingLegacy,...editingImages.flatMap(x=>[{...x.source,type:'image',image:x.image,alt:x.alt,width:'full',align:'center'},...(x.caption?[{type:'p',text:x.caption}]:[])])];setMeta(draft,{...editingMeta,coverOnly:editingImages.flatMap((x,i)=>x.coverOnly?[i]:[]),links:links()});}
 function uploadPicker(id,label,multiple=false){return '<label class="upload-picker"><span>'+label+'</span><input type="file" id="'+id+'" accept="image/jpeg,image/png,image/webp,image/gif" '+(multiple?'multiple':'')+' aria-label="'+esc(label)+'"></label>'}

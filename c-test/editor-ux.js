@@ -28,7 +28,19 @@ function uxFilterWorks(){
  const clear=app.querySelector('[data-ux-action="clear-search"]');if(clear)clear.hidden=!search.value;
 }
 function uxRenderTools(){
- view='cms-tools';app.innerHTML='<section class="shell admin-shell cms-shell ux-tools">'+cmsHeader('運用・認証')+cmsTabs('settings')+'<section class="edit-section"><h2>管理者認証</h2><div class="ux-tool-list"><button class="secondary" data-action="passkey-register">パスキーを登録</button><button class="secondary" data-action="passkey-manage">パスキーの管理</button><button class="secondary" data-action="editor-sessions">ログイン中の端末</button><button class="secondary" data-action="recovery-rotate">回復コードを再発行</button></div></section><section class="edit-section"><h2>データ管理</h2><div class="ux-tool-list"><button class="secondary" data-backup-action="open">バックアップ・復元</button><button class="secondary" data-action="export">作品情報を書き出す（JSON）</button><button class="secondary" data-action="import-local">旧テスト版の端末データを移行</button></div></section><button class="secondary cms-full" data-action="cms-site">サイト設定に戻る</button></section>';
+ view='cms-tools';app.innerHTML='<section class="shell admin-shell cms-shell ux-tools">'+cmsHeader('運用・認証')+cmsTabs('settings')+'<section class="edit-section"><h2>管理者認証</h2><div class="ux-tool-list"><button class="secondary" data-action="passkey-register">パスキーを登録</button><button class="secondary" data-action="passkey-manage">パスキーの管理</button><button class="secondary" data-action="editor-sessions">ログイン中の端末</button><button class="secondary" data-action="recovery-rotate">回復コードを再発行</button></div></section><section class="edit-section"><h2>運用資料</h2><div class="ux-tool-list"><button type="button" class="secondary" data-ux-action="handbook">運用マニュアル</button></div></section><section class="edit-section"><h2>データ管理</h2><div class="ux-tool-list"><button class="secondary" data-backup-action="open">バックアップ・復元</button><button class="secondary" data-action="export">作品情報を書き出す（JSON）</button><button class="secondary" data-action="import-local">旧テスト版の端末データを移行</button></div></section><button class="secondary cms-full" data-action="cms-site">サイト設定に戻る</button></section>';
+}
+async function uxOpenHandbook(){
+ if(!admin||!adminToken||view!=='cms-tools'||cmsBusy)return;
+ const token=adminToken;cmsBusy=true;
+ try{
+  const guide=await apiJSON('/editor/handbook');
+  if(!admin||token!==adminToken||view!=='cms-tools')return;
+  if(!Array.isArray(guide.sections)||guide.sections.some(s=>typeof s.title!=='string'||!Array.isArray(s.items)||s.items.some(x=>typeof x!=='string')))throw Error('運用資料の形式を確認できません。');
+  view='cms-handbook';
+  app.innerHTML='<section class="shell admin-shell cms-shell">'+cmsHeader('運用マニュアル')+cmsTabs('settings')+'<p class="file-help">編集サイト専用 / version '+esc(guide.version)+'</p>'+guide.sections.map(s=>'<section class="edit-section"><h2>'+esc(s.title)+'</h2><ul>'+s.items.map(x=>'<li><p>'+esc(x)+'</p></li>').join('')+'</ul></section>').join('')+'<button type="button" class="secondary cms-full" data-ux-action="handbook-back">運用・認証に戻る</button></section>';
+  const title=app.querySelector('h1');title?.setAttribute('tabindex','-1');title?.focus({preventScroll:true});window.scrollTo(0,0);
+ }catch(e){notify(e.message||'運用資料を読み込めませんでした。')}finally{cmsBusy=false}
 }
 function uxWorkReadiness(){
  return [['cover','表紙',!!coverItem],['title','作品名',!!draft?.title?.trim()],['tags','カテゴリー',!!draft?.tags?.length]];
@@ -55,10 +67,12 @@ function uxValidationError(msg){
 }
 app.addEventListener('input',e=>{if(e.target.id==='ux-work-search')uxFilterWorks();else uxRefreshRequired()});
 app.addEventListener('change',uxRefreshRequired);
-app.addEventListener('click',e=>{
+app.addEventListener('click',async e=>{
  const b=e.target.closest('button[data-ux-action],button[data-ux-filter],button[data-ux-jump]');if(!b||b.disabled||!admin||saving||uploading||cmsBusy)return;
  if(b.dataset.uxFilter&&view==='admin'){for(const f of app.querySelectorAll('[data-ux-filter]'))f.setAttribute('aria-pressed',String(f===b));uxFilterWorks()}
  if(b.dataset.uxAction==='clear-search'&&view==='admin'){$('#ux-work-search').value='';uxFilterWorks();$('#ux-work-search').focus()}
- if(b.dataset.uxAction==='tools'&&view==='cms-settings'&&cmsLeave())uxRenderTools();
+ if(b.dataset.uxAction==='tools'&&view==='cms-settings'&&await cmsLeave())uxRenderTools();
+ if(b.dataset.uxAction==='handbook'&&view==='cms-tools')await uxOpenHandbook();
+ if(b.dataset.uxAction==='handbook-back'&&view==='cms-handbook'){uxRenderTools();app.querySelector('[data-ux-action="handbook"]')?.focus()}
  if(b.dataset.uxJump&&view==='edit'&&!sortMode)uxJumpTo(b.dataset.uxJump);
 });
