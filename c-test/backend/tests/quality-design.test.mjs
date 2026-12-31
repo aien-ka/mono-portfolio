@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync,mkdirSync,writeFileSync} from 'node:fs';
 import {resolve} from 'node:path';
+import {createServer} from 'node:http';
 import {crc32,deflateSync} from 'node:zlib';
 import {chromium,webkit} from 'playwright';
 const mode=process.argv[2],baseline=process.argv[3],candidate=resolve('c-test/dist/public');
@@ -12,26 +13,28 @@ const rgb=Buffer.alloc((210*3+1)*297,190);for(let y=0;y<297;y++)rgb[y*(210*3+1)]
 const png=Buffer.concat([Buffer.from('89504e470d0a1a0a','hex'),chunk('IHDR',ihdr),chunk('IDAT',deflateSync(rgb)),chunk('IEND',Buffer.alloc(0))]);
 const asset='11111111-1111-1111-1111-111111111111';
 const fixtureWorks=withAsset=>[{id:'fixture-a',title:'Paper studies',client:'Fixture',tags:['graphic'],status:'published',thumb:withAsset?{asset}:{art:'a',paper:'#f4f4f4'},blocks:[{type:'image',image:withAsset?{asset}:{art:'a',paper:'#f4f4f4'},alt:'Poster'}]},{id:'fixture-b',title:'Blue type',client:'',tags:['editorial'],status:'published',thumb:{art:'b',paper:'#e5dbce'},blocks:[]}];
-const origin='https://design.example.test';
 const files={'/':'index.html','/index.html':'index.html','/app.js':'app.js','/style.css':'style.css','/assets/artwork.webp':'assets/artwork.webp','/assets/archive-artwork.webp':'assets/archive-artwork.webp'};
 const mime={html:'text/html; charset=utf-8',js:'application/javascript',css:'text/css',webp:'image/webp'};
 const browser=await (mode==='chromium'?chromium:webkit).launch();
 async function snapshots(root,width,withAsset=false){
  const page=await browser.newPage({viewport:{width,height:844},deviceScaleFactor:1,reducedMotion:'reduce'});
  const result={};let assetRequests=0;
+ const server=createServer((req,res)=>{
+   const u=new URL(req.url,'http://localhost');
+   const send=(type,body,status=200)=>{res.writeHead(status,{'Content-Type':type,'Cache-Control':'no-store'});res.end(body)};
+   const json=body=>send('application/json',JSON.stringify(body));
+   if(u.pathname==='/api/catalog')return json({role:'public',revision:1,works:fixtureWorks(withAsset)});
+   if(u.pathname==='/api/cms')return json({pages:[],menu:null,settings:null});
+   if(u.pathname==='/api/assets/'+asset){assetRequests++;return send('image/png',png)}
+   const file=files[u.pathname];if(!file)return send('text/plain','Not found',404);
+   let body=readFileSync(resolve(root,file));if(file==='index.html')body=Buffer.from(body.toString().replace(/<link[^>]*(?:fonts.googleapis.com|fonts.gstatic.com)[^>]*>/g,''));
+   return send(mime[file.split('.').at(-1)],body);
+ });
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ const origin='http://127.0.0.1:'+server.address().port;
  if(withAsset)await page.addInitScript(()=>{const original=window.fetch;window.qualityFetchModes=[];window.fetch=(url,options)=>{window.qualityFetchModes.push({path:new URL(url,location.origin).pathname,credentials:options?.credentials});return original(url,options)}});
  try{
-  // Restrict HTTP interception; WebKit can route internal blob: image reads as well.
-  await page.route(/^https?:\/\//,async route=>{
-   const u=new URL(route.request().url());if(u.origin!==origin)return route.abort();
-   if(u.pathname==='/api/catalog')return route.fulfill({json:{role:'public',revision:1,works:fixtureWorks(withAsset)}});
-   if(u.pathname==='/api/cms')return route.fulfill({json:{pages:[],menu:null,settings:null}});
-   if(u.pathname==='/api/assets/'+asset){assetRequests++;return route.fulfill({contentType:'image/png',body:png})}
-   const file=files[u.pathname];if(!file)return route.fulfill({status:404});
-   let body=readFileSync(resolve(root,file));if(file==='index.html')body=Buffer.from(body.toString().replace(/<link[^>]*(?:fonts.googleapis.com|fonts.gstatic.com)[^>]*>/g,''));
-   return route.fulfill({contentType:mime[file.split('.').at(-1)],body});
-  });
-  const snap=async key=>{await page.waitForLoadState('networkidle');await page.evaluate(async()=>{await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),mode+' '+key+' '+width);result[key]=await page.screenshot({animations:'disabled',fullPage:true})};
+  const snap=async key=>{await page.mouse.move(0,0);await page.waitForLoadState('networkidle');await page.evaluate(async()=>{await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),mode+' '+key+' '+width);result[key]=await page.screenshot({animations:'disabled',fullPage:true})};
   await page.goto(origin);const work=page.locator('[data-work="fixture-a"]');await work.waitFor();
   if(withAsset){try{await page.waitForFunction(()=>{const im=document.querySelector('.thumbnail img');return im?.complete&&im.naturalWidth>0},null,{timeout:12000})}catch(e){console.error('candidate asset load diagnostics',mode,width,assetRequests,await page.locator('.thumbnail img').evaluate(im=>({loading:im.loading,src:im.src,complete:im.complete,naturalWidth:im.naturalWidth,dataset:{...im.dataset},rect:im.getBoundingClientRect().toJSON()})));throw e}}
   await snap('works');
@@ -40,12 +43,12 @@ async function snapshots(root,width,withAsset=false){
   if(withAsset)await page.waitForFunction(()=>{const im=document.querySelector('#modal .gallery img');return im?.complete&&im.naturalWidth>0},null,{timeout:12000});await snap('detail');
   await page.locator('#modal .close').click();await page.waitForFunction(()=>document.activeElement?.dataset.work==='fixture-a');await page.waitForURL(u=>!u.searchParams.has('id')&&!u.searchParams.has('work'),{waitUntil:'load'});
   if(withAsset){const modes=await page.evaluate(()=>window.qualityFetchModes.filter(x=>x.path.startsWith('/api/')));assert(modes.length>=3);assert(modes.every(x=>x.credentials==='same-origin'),'Public API must retain same-origin viewer session');}
-  await page.goto(origin+'/?page=about');await page.getByRole('heading',{name:'ABOUT',exact:true}).waitFor();await snap('about');
-  await page.goto(origin+'/?page=contact');await page.getByRole('heading',{name:'CONTACT',exact:true}).waitFor();await snap('contact');
+  await page.locator('#site-menu-button').click();await page.locator('[data-action="page-about"]').click();await page.getByRole('heading',{name:'ABOUT',exact:true}).waitFor();await snap('about');
+  await page.locator('#site-menu-button').click();await page.locator('[data-action="page-contact"]').click();await page.getByRole('heading',{name:'CONTACT',exact:true}).waitFor();await snap('contact');
   assert.equal(await page.locator('[data-ux-action="handbook"]').count(),0);
   if(withAsset)assert.equal(assetRequests,1,'Shared authenticated image must use one request in list/detail');
   return result;
- }finally{await page.close()}
+ }finally{await page.close();await new Promise(r=>server.close(r))}
 }
 try{
  mkdirSync('cms-ux-screens',{recursive:true});
