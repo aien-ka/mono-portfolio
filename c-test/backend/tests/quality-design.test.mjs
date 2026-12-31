@@ -38,7 +38,7 @@ async function snapshots(root,width,withAsset=false){
   await page.locator('#site-menu-button').click();await page.locator('#site-menu[open]').waitFor();await snap('menu');
   await page.locator('[data-action="menu-close"]').click();await work.click();
   if(withAsset)await page.waitForFunction(()=>{const im=document.querySelector('#modal .gallery img');return im?.complete&&im.naturalWidth>0},null,{timeout:12000});await snap('detail');
-  await page.locator('#modal .close').click();await page.waitForFunction(()=>document.activeElement?.dataset.work==='fixture-a');
+  await page.locator('#modal .close').click();await page.waitForFunction(()=>document.activeElement?.dataset.work==='fixture-a');await page.waitForURL(u=>!u.searchParams.has('id')&&!u.searchParams.has('work'),{waitUntil:'load'});
   if(withAsset){const modes=await page.evaluate(()=>window.qualityFetchModes.filter(x=>x.path.startsWith('/api/')));assert(modes.length>=3);assert(modes.every(x=>x.credentials==='same-origin'),'Public API must retain same-origin viewer session');}
   await page.goto(origin+'/?page=about');await page.getByRole('heading',{name:'ABOUT',exact:true}).waitFor();await snap('about');
   await page.goto(origin+'/?page=contact');await page.getByRole('heading',{name:'CONTACT',exact:true}).waitFor();await snap('contact');
