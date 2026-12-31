@@ -30,6 +30,8 @@ function applyCmsView(a){
  a=replaceOne(a,"if(e.target.closest?.('.page-top'))","const category=e.target.closest?.('[data-detail-category]');if(category&&TAGS.includes(category.dataset.detailCategory)){cmsPendingCategory=category.dataset.detailCategory;routeClosing=true;modal.close();return}if(e.target.closest?.('.page-top'))");
  a=replaceOne(a,"+'</h1>'+body+'</div></section>'}","+'</h1>'+body+'</div>'+cmsInfoFooter()+'</section>'}");
  a=replaceOne(a,"aboutParagraphs(s.profile)+'<div class=\"about-activities\">'","aboutParagraphs(s.profile)+aboutParagraphs(s.acceptance===undefined?CMS_UI_DEFAULTS.acceptance:s.acceptance)+'<div class=\"about-activities\">'");
+ a=replaceOne(a,"<button class=\"logo\" data-action=\"home\" aria-label=\"WORKS ホーム\">WORKS</button>","<button class=\"logo identity-logo\" data-action=\"home\" aria-label=\"WORKS ホーム\">'+cmsLogoMarkup()+'</button>");
+ a=replaceOne(a,"<button class=\"logo menu-logo\" data-action=\"home\" aria-label=\"WORKS ホーム\">WORKS</button>","<button class=\"logo menu-logo identity-logo\" data-action=\"home\" aria-label=\"WORKS ホーム\">'+cmsLogoMarkup()+'</button>");
  return a;
 }
 function compilePublic(){
@@ -118,7 +120,7 @@ await fs.mkdir(outRoot,{recursive:true});
 for(const name of role==='all'?['public','editor']:[role]){
  const dir=path.join(outRoot,name);await fs.mkdir(dir);await fs.mkdir(path.join(dir,'assets'));
  const output=name==='public'?compilePublic():compileEditor();
- let page=replaceOne(html,'app.js?v=p0-stage4',name==='editor'?'app.js?v=cms-ui-20261231-editor':'app.js?v=cms-ui-20261231-public');
+ let page=replaceOne(html,'app.js?v=p0-stage4',name==='editor'?'app.js?v=cms-ui-20261231-reference-editor':'app.js?v=cms-ui-20261231-reference-public');
  if(name==='public'){page=replaceOne(page,'<meta name="robots" content="noindex,nofollow">','');page=replaceOne(page,'<title>WORKS — Portfolio</title>','<!-- portfolio-public-head --><meta name="robots" content="noindex,nofollow"><title>WORKS — Portfolio</title>')}
  await fs.writeFile(path.join(dir,'index.html'),name==='public'?page.replace(/<script src="vendor\/qrcode\.js[^"]*" defer><\/script>\n/,''):page);
  await fs.writeFile(path.join(dir,'app.js'),output);

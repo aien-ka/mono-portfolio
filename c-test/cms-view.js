@@ -24,18 +24,20 @@ function cmsBlocksMarkup(blocks){
   return '';
  }).join('');
 }
+function cmsLogoMarkup(){return '<span class="identity-wordmark">WORKS</span><span class="identity-byline">YUKI OYAMA / Graphic Designer</span>'}
 const CMS_UI_DEFAULTS={
+ contactGuidance:'制作内容・ご希望の納期・ご予算などを添えて、お気軽にご連絡ください。',
  acceptance:'個人・法人を問わず、デザインのご依頼・ご相談を承っております。制作内容やご予算に応じて、柔軟に対応いたします。',
  copyrightPolicy:'当サイトに掲載している作品・画像等の著作権は、制作者または各権利者に帰属します。\n\n権利者の許可のない転載・複製・改変・二次利用、および生成AIの学習用データとしての利用はご遠慮ください。',
  responseNote:'お問い合わせには、3営業日を目安に返信いたします。\n\nInstagramのDMからご連絡いただくと、より早くお返事できるかと思います！'
 };
 function cmsSocialURL(value){try{const u=new URL(value);return u.protocol==='https:'&&!u.username&&!u.password?u.href:''}catch{return ''}}
 function cmsSocialLinks(fields={}){if(Array.isArray(fields.socialLinks))return fields.socialLinks;const url=fields.instagram===undefined?pageSettings.instagram:fields.instagram;return cmsSocialURL(url)?[{name:'Instagram',icon:'instagram',url,visible:true}]:[]}
-function cmsSocialIcon(icon){return icon==='instagram'?'<span class="instagram-camera" aria-hidden="true"><span></span></span>':icon==='discord'?'<span class="social-discord" aria-hidden="true">D</span>':'<span class="social-external" aria-hidden="true">↗</span>'}
+function cmsSocialIcon(icon){return icon==='instagram'?'<span class="instagram-camera" aria-hidden="true"><span></span></span>':icon==='discord'?'<span class="social-discord" aria-hidden="true"><span></span></span>':'<span class="social-external" aria-hidden="true">↗</span>'}
 let cmsPendingCategory='';
 function cmsDetailTags(w,preview){const tags=TAGS.filter(t=>w.tags?.includes(t));return tags.length?'<div class="detail-categories" aria-label="作品カテゴリー">'+tags.map(t=>preview?'<span>'+esc(t)+'</span>':'<button type="button" data-detail-category="'+esc(t)+'">'+esc(t)+'</button>').join('')+'</div>':''}
-function cmsInfoFooter(){return '<footer class="footer"><span class="copyright">'+esc(cmsCopyright())+'</span></footer>'}
-function cmsContact(fields={}){const mail=fields.email||pageSettings.email;return '<section class="info-section contact-section"><p>'+esc(fields.intro===undefined?'お仕事のご依頼・お問い合わせ':fields.intro)+'</p><a class="email-link" href="mailto:'+esc(mail)+'">'+esc(mail)+'</a><div class="contact-socials">'+cmsSocialLinks(fields).filter(x=>x.visible&&cmsSocialURL(x.url)).map(x=>'<a class="social-link" href="'+esc(cmsSocialURL(x.url))+'" aria-label="'+esc(x.name)+'">'+cmsSocialIcon(x.icon)+'<span>'+esc(x.name)+'</span></a>').join('')+'</div>'+aboutParagraphs(fields.responseNote===undefined?CMS_UI_DEFAULTS.responseNote:fields.responseNote)+'</section>'}
+function cmsInfoFooter(){return '<footer class="footer"><span class="copyright">'+esc(cmsCopyright())+'</span><button type="button" class="home-page-top" data-action="home-page-top">PAGE TOP</button></footer>'}
+function cmsContact(fields={}){const mail=fields.email||pageSettings.email,links=cmsSocialLinks(fields).filter(x=>x.visible&&cmsSocialURL(x.url)),guidance=fields.contactGuidance===undefined?CMS_UI_DEFAULTS.contactGuidance:fields.contactGuidance;return '<section class="info-section contact-section"><div class="contact-copy"><p class="contact-intro">'+esc(fields.intro===undefined?'お仕事のご依頼・お問い合わせ':fields.intro)+'</p>'+(guidance?'<p class="contact-guidance">'+esc(guidance)+'</p>':'')+'<div class="contact-response">'+aboutParagraphs(fields.responseNote===undefined?CMS_UI_DEFAULTS.responseNote:fields.responseNote)+'</div></div><div class="contact-methods"><a class="email-link" href="mailto:'+esc(mail)+'">'+esc(mail)+'</a>'+(links.length?'<div class="contact-socials">'+links.map(x=>'<a class="social-link" href="'+esc(cmsSocialURL(x.url))+'" aria-label="'+esc(x.name)+'">'+cmsSocialIcon(x.icon)+'<span>'+esc(x.name)+'</span></a>').join('')+'</div>':'')+'</div></section>'}
 function cmsPageBody(slug,page){
  if(slug==='about'){const fields=page?.fields||{},policy=fields.copyrightPolicy===undefined?CMS_UI_DEFAULTS.copyrightPolicy:fields.copyrightPolicy;return aboutMarkup({...pageSettings,...fields})+cmsBlocksMarkup(page?.blocks)+(policy?'<section class="info-section about-section"><h2 class="info-heading">Copyright &amp; AI Policy</h2>'+aboutParagraphs(policy)+'</section>':'')}
  if(slug==='contact')return cmsContact(page?.fields)+cmsBlocksMarkup(page?.blocks);

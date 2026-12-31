@@ -50,6 +50,7 @@ export async function normalizePage(page,db){
   const email=string(page.fields?.email,254,true).trim();if(!/^[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(email))invalid();
   fields={intro:string(page.fields?.intro,4000),email,instagram:page.fields?.instagram?url(page.fields.instagram):''};
   if(page.fields?.responseNote!==undefined)fields.responseNote=string(page.fields.responseNote,4000);
+  if(page.fields?.contactGuidance!==undefined)fields.contactGuidance=string(page.fields.contactGuidance,4000);
   if(page.fields?.socialLinks!==undefined){
    const rows=page.fields.socialLinks;if(!Array.isArray(rows)||rows.length>20)invalid();
    fields.socialLinks=rows.map(r=>{if(!r||!['instagram','discord','link'].includes(r.icon)||typeof r.visible!=='boolean')invalid();const name=string(r.name,80,true).trim(),href=url(r.url);if(!href.startsWith('https://'))invalid();return {name,icon:r.icon,url:href,visible:r.visible}});
