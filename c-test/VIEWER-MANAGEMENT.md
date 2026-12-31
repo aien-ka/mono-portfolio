@@ -29,3 +29,8 @@
 
 ## 依存関係のセキュリティ
 2026-12-31: Wrangler 4.177.0 → Miniflare 5.20261217.1 → ws 8.23.1 に起因するHighの監査指摘3件を確認。Miniflare配下のwsのみを8.23.4へ固定（npm overrides）。Wranglerのダウングレードや監査除外は行わない。lockfileはnpmで生成した差分に準拠。開発依存関係も含めたnpm auditをCIの必須検査とする。将来のWrangler更新時は上流の修正を確認し、不要になったoverrideを削除して全試験を再実行する。
+
+## Pages デプロイ時の確認
+- 編集用 Pages は CMS を含む `feature/cms-ui-update-20261231` を対象にする。旧 GitHub Pages の UI 専用コミットでは `c-test/backend/package-lock.json` が存在しないため、`npm ci` が失敗する。
+- ビルドコマンドは `npm ci --prefix c-test/backend --ignore-scripts && node c-test/build-split.mjs editor`、出力先は `c-test/dist/editor`。失敗した旧コミットを再試行せず、対象ブランチの新しいデプロイを確認する。
+- 接続試験開始前は `VIEWER_MANAGEMENT_ENABLED=0` を維持し、既存の管理者認証・D1/R2・公開サイトの有効化設定を変更しない。
