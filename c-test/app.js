@@ -103,7 +103,7 @@ else{const r=await apiJSON('/login',{method:'POST',auth:false,data:{password:p}}
 let workSort=null;
 function moveWork(id,targetId){if(!workSort)return false;const i=workSort.findIndex(w=>w.id===id),j=workSort.findIndex(w=>w.id===targetId);if(i<0||j<0||i===j)return false;workSort.splice(j,0,workSort.splice(i,1)[0]);return true}
 function refreshWorkSort(){const list=$('#work-list');if(!list)return;const nodes=new Map([...list.children].map(n=>[n.dataset.id,n]));workSort.forEach((w,i)=>{const node=nodes.get(w.id);if(node){node.querySelector('.row-order').textContent=String(i+1);list.append(node)}})}
-function renderAdmin(){if(menu)setMenu(false);if(!admin){gate('admin');return}view='admin';const sorting=!!workSort,list=workSort||works;app.innerHTML='<section class="shell admin-shell '+(sorting?'work-sorting':'')+'"><header class="admin-head"><h1>作品管理</h1>'+(sorting?'<button class="secondary" data-action="work-sort-cancel">キャンセル</button>':'<button class="secondary" data-action="back-home">閉じる</button>')+'</header>'+(sorting?'<div class="work-sort-toolbar"><span>長押しして掲載順を変更</span><button class="primary" data-action="work-sort-done">完了</button></div>':'<button class="primary admin-add" data-action="new">＋ 作品を追加</button><details class="admin-tools"><summary>設定・データ管理</summary><div class="toolbar"><button class="secondary" data-action="settings">ページ・リンク設定</button><button class="secondary" data-action="export">データを書き出す</button><button class="secondary" data-action="change">閲覧パスワード変更</button><button class="secondary" data-action="import-local">旧テスト版の端末データを移行</button></div></details><div class="work-list-head"><span>'+works.length+' 件</span>'+(works.length>1?'<button class="secondary" data-action="work-sort-start">並べ替え</button>':'')+'</div>')+'<section id="work-list">'+(list.length?list.map((w,i)=>'<button type="button" class="admin-row" data-action="'+(sorting?'work-sort-row':'edit')+'" data-id="'+esc(w.id)+'" aria-label="'+esc(w.title+(sorting?'、並べ替え':'、編集'))+'">'+thumbMarkup(w)+'<span class="row-info"><b>'+esc(w.title)+'</b><small><span class="badge '+(w.status==='published'?'live':'')+'">'+(w.status==='published'?'公開中':'下書き')+'</span><span class="row-tags">'+esc(w.tags.join(' / '))+'</span></small></span>'+(sorting?'<span class="row-order">'+(i+1)+'</span><span class="row-grip" aria-hidden="true">≡</span>':'<span class="row-chevron" aria-hidden="true"></span>')+'</button>').join(''):'<p class="empty">作品はまだありません。</p>')+'</section></section>'}
+function renderAdmin(){if(menu)setMenu(false);if(!admin){gate('admin');return}view='admin';const sorting=!!workSort,list=workSort||works;app.innerHTML='<section class="shell admin-shell '+(sorting?'work-sorting':'')+'"><header class="admin-head"><h1>作品管理</h1>'+(sorting?'<button class="secondary" data-action="work-sort-cancel">キャンセル</button>':'<button class="secondary" data-action="back-home">閉じる</button>')+'</header>'+(sorting?'<div class="work-sort-toolbar"><span>長押しして掲載順を変更</span><button class="primary" data-action="work-sort-done">完了</button></div>':'<button class="primary admin-add" data-action="new">＋ 作品を追加</button><details class="admin-tools"><summary>設定・データ管理</summary><div class="toolbar"><button class="secondary" data-action="settings">ページ・リンク設定</button><button class="secondary" data-action="export">データを書き出す</button><button class="secondary" data-action="export-migration">本番移行用データを書き出す（画像込み）</button><button class="secondary" data-action="change">閲覧パスワード変更</button><button class="secondary" data-action="import-local">旧テスト版の端末データを移行</button></div></details><div class="work-list-head"><span>'+works.length+' 件</span>'+(works.length>1?'<button class="secondary" data-action="work-sort-start">並べ替え</button>':'')+'</div>')+'<section id="work-list">'+(list.length?list.map((w,i)=>'<button type="button" class="admin-row" data-action="'+(sorting?'work-sort-row':'edit')+'" data-id="'+esc(w.id)+'" aria-label="'+esc(w.title+(sorting?'、並べ替え':'、編集'))+'">'+thumbMarkup(w)+'<span class="row-info"><b>'+esc(w.title)+'</b><small><span class="badge '+(w.status==='published'?'live':'')+'">'+(w.status==='published'?'公開中':'下書き')+'</span><span class="row-tags">'+esc(w.tags.join(' / '))+'</span></small></span>'+(sorting?'<span class="row-order">'+(i+1)+'</span><span class="row-grip" aria-hidden="true">≡</span>':'<span class="row-chevron" aria-hidden="true"></span>')+'</button>').join(''):'<p class="empty">作品はまだありません。</p>')+'</section></section>'}
 function field(label,name,val='',type='text'){return '<label class="field">'+label+'<input type="'+type+'" data-field="'+name+'" value="'+esc(val)+'"></label>'}
 function fileField(id,label){return '<label class="field">'+label+'<input type="file" ID="'+id+'" accept="image/jpeg,image/png,image/webp,image/gif"></label>'}
 function options(list,selected){return list.map(([v,t])=>'<option value="'+v+'" '+(selected===v?'selected':'')+'>'+t+'</option>').join('')}
@@ -201,6 +201,53 @@ case 'work-sort-cancel':finishDrag();workSort=null;renderAdmin();break;
 case 'work-sort-done':if(workSort){finishDrag();saving=true;button.disabled=true;try{await dbWrite(workSort);works=workSort;workSort=null;renderAdmin();notify('掲載順を保存しました')}catch(ex){notify(ex.message||'並び替えの保存に失敗しました')}finally{saving=false;button.disabled=false}}break;
 case 'work-sort-row':break;
 case 'export':exportWorks();break;
+case 'export-migration':await exportMigrationBackup(button);break;
 case 'import-local':button.disabled=true;try{await importLegacy()}catch(ex){notify(ex.message||'移行できませんでした。')}finally{button.disabled=false}break;
 }});
 (async()=>{if(viewerToken){try{works=await dbRead();renderHome();return}catch(ex){clearLogin();gate();notify(ex.message);return}}gate()})();
+
+
+let legacyMigrationBusy=false;
+async function exportMigrationBackup(button){
+ if(!admin||!adminToken||legacyMigrationBusy)return;
+ if(!confirm('現在保存されている作品・ページ・画像を本番CMS用の移行ファイルに保存します。旧サイトのデータは変更しません。続行しますか？'))return;
+ legacyMigrationBusy=true;button.disabled=true;const original=button.textContent;
+ try{
+  const catalog=await apiJSON('/catalog');
+  if(!Array.isArray(catalog.works))throw Error('作品データを取得できません。');
+  const record=catalog.works.find(isPageRecord);
+  const saved=clone(catalog.works.filter(w=>!isPageRecord(w)));
+  if(saved.length>200)throw Error('作品数が復元上限（200件）を超えています。');
+  const s=record?decodePageRecord(record):{...PAGE_DEFAULTS};
+  const socialLinks=[['Instagram','instagram',s.instagram],['Discord','discord',s.discord]].map(([name,icon,raw])=>({name,icon,url:httpsContactURL(raw),visible:true})).filter(x=>x.url);
+  const aboutFields=Object.fromEntries([...ABOUT_FIELDS,'acceptance','copyrightPolicy'].map(k=>[k,s[k]]));
+  const cms={pages:[
+   {id:'about',slug:'about',title:'ABOUT',blocks:[],fields:aboutFields,trashed:false},
+   {id:'contact',slug:'contact',title:'CONTACT',blocks:[],fields:{intro:'お仕事のご依頼・お問い合わせ',email:s.email,instagram:httpsContactURL(s.instagram),contactGuidance:s.contactGuidance,responseNote:s.responseNote,socialLinks},trashed:false}
+  ],menu:[{type:'page',label:'WORKS',target:'home'},{type:'page',label:'ABOUT',target:'about'},{type:'page',label:'CONTACT',target:'contact'},{type:'external',label:'SHOP',url:s.shop}]};
+  // The new site's own global title, indexing and authentication settings are preserved.
+  const ids=new Set();
+  for(const w of saved){if(w.thumb?.asset)ids.add(w.thumb.asset);for(const b of w.blocks||[])if(b.image?.asset)ids.add(b.image.asset)}
+  if(ids.size>1000)throw Error('画像数が復元上限（1,000件）を超えています。');
+  const assets=[],parts=[],limit=128*1024*1024,mimes=new Set(['image/jpeg','image/png','image/webp','image/gif']);
+  const hash=async blob=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer())),b=>b.toString(16).padStart(2,'0')).join('');
+  let size=0;
+  for(const id of ids){
+   if(!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id))throw Error('画像IDが不正です。');
+   button.textContent='画像を取得中 '+(assets.length+1)+' / '+ids.size;
+   const blob=await (await api('/assets/'+encodeURIComponent(id))).blob();
+   if(!mimes.has(blob.type)||!blob.size||blob.size>8*1024*1024)throw Error('移行できない画像形式・容量があります：'+id);
+   size+=blob.size;if(size>limit)throw Error('移行ファイルが128MBを超えています。');
+   assets.push({id,mime:blob.type,size:blob.size,sha256:await hash(blob),name:'',alt:'',archived:false});
+   parts.push(blob);
+  }
+  const manifest=new Blob([JSON.stringify({version:1,createdAt:new Date().toISOString(),workRevision:0,cmsRevision:0,works:{draft:saved,published:saved.filter(w=>w.status==='published')},cms:{draft:cms,published:cms},assets})]);
+  if(manifest.size>6*1024*1024)throw Error('移行情報が大きすぎます。');
+  const length=new Uint8Array(4);new DataView(length.buffer).setUint32(0,manifest.size,true);
+  const archive=new Blob([new TextEncoder().encode('PORTFOLIO-BACKUP-1\n'),length,await hash(manifest),manifest,...parts],{type:'application/octet-stream'});
+  if(archive.size>limit)throw Error('移行ファイルが128MBを超えています。');
+  const href=URL.createObjectURL(archive),a=document.createElement('a');a.href=href;a.download='portfolio-migration-'+new Date().toISOString().slice(0,10)+'.pfbackup';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(href),60000);
+  notify('移行ファイルを保存しました：作品 '+saved.length+'件、ページ2件、画像 '+assets.length+'件');
+ }catch(e){notify('移行ファイルを作成できませんでした：'+(e.message||'取得エラー'))}
+ finally{legacyMigrationBusy=false;button.disabled=false;button.textContent=original}
+}
