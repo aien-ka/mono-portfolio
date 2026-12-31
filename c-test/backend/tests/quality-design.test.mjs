@@ -1,10 +1,15 @@
 import assert from 'node:assert/strict';
 import {readFileSync,mkdirSync,writeFileSync} from 'node:fs';
 import {resolve} from 'node:path';
+import {crc32,deflateSync} from 'node:zlib';
 import {chromium,webkit} from 'playwright';
 const mode=process.argv[2],baseline=process.argv[3],candidate=resolve('c-test/dist/public');
 assert(['chromium','webkit'].includes(mode)&&baseline,'engine and baseline public path required');
-const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAX+XDSwAAAABJRU5ErkJggg==','base64');
+// Build a real A4-ratio RGB PNG instead of a one-pixel compressed fixture.
+const chunk=(type,body)=>{const h=Buffer.alloc(8),c=Buffer.alloc(4);h.writeUInt32BE(body.length);h.write(type,4);c.writeUInt32BE(crc32(Buffer.concat([Buffer.from(type),body])));return Buffer.concat([h,body,c])};
+const ihdr=Buffer.alloc(13);ihdr.writeUInt32BE(210);ihdr.writeUInt32BE(297,4);ihdr[8]=8;ihdr[9]=2;
+const rgb=Buffer.alloc((210*3+1)*297,190);for(let y=0;y<297;y++)rgb[y*(210*3+1)]=0;
+const png=Buffer.concat([Buffer.from('89504e470d0a1a0a','hex'),chunk('IHDR',ihdr),chunk('IDAT',deflateSync(rgb)),chunk('IEND',Buffer.alloc(0))]);
 const asset='11111111-1111-1111-1111-111111111111';
 const fixtureWorks=withAsset=>[{id:'fixture-a',title:'Paper studies',client:'Fixture',tags:['graphic'],status:'published',thumb:withAsset?{asset}:{art:'a',paper:'#f4f4f4'},blocks:[{type:'image',image:withAsset?{asset}:{art:'a',paper:'#f4f4f4'},alt:'Poster'}]},{id:'fixture-b',title:'Blue type',client:'',tags:['editorial'],status:'published',thumb:{art:'b',paper:'#e5dbce'},blocks:[]}];
 const origin='https://design.example.test';
@@ -14,8 +19,10 @@ const browser=await (mode==='chromium'?chromium:webkit).launch();
 async function snapshots(root,width,withAsset=false){
  const page=await browser.newPage({viewport:{width,height:844},deviceScaleFactor:1,reducedMotion:'reduce'});
  const result={};let assetRequests=0;
+ if(withAsset)await page.addInitScript(()=>{const original=window.fetch;window.qualityFetchModes=[];window.fetch=(url,options)=>{window.qualityFetchModes.push({path:new URL(url,location.origin).pathname,credentials:options?.credentials});return original(url,options)}});
  try{
-  await page.route('**/*',async route=>{
+  // Restrict HTTP interception; WebKit can route internal blob: image reads as well.
+  await page.route(/^https?:\/\//,async route=>{
    const u=new URL(route.request().url());if(u.origin!==origin)return route.abort();
    if(u.pathname==='/api/catalog')return route.fulfill({json:{role:'public',revision:1,works:fixtureWorks(withAsset)}});
    if(u.pathname==='/api/cms')return route.fulfill({json:{pages:[],menu:null,settings:null}});
@@ -32,6 +39,7 @@ async function snapshots(root,width,withAsset=false){
   await page.locator('[data-action="menu-close"]').click();await work.click();
   if(withAsset)await page.waitForFunction(()=>{const im=document.querySelector('#modal .gallery img');return im?.complete&&im.naturalWidth>0},null,{timeout:12000});await snap('detail');
   await page.locator('#modal .close').click();await page.waitForFunction(()=>document.activeElement?.dataset.work==='fixture-a');
+  if(withAsset){const modes=await page.evaluate(()=>window.qualityFetchModes.filter(x=>x.path.startsWith('/api/')));assert(modes.length>=3);assert(modes.every(x=>x.credentials==='same-origin'),'Public API must retain same-origin viewer session');}
   await page.goto(origin+'/?page=about');await page.getByRole('heading',{name:'ABOUT',exact:true}).waitFor();await snap('about');
   await page.goto(origin+'/?page=contact');await page.getByRole('heading',{name:'CONTACT',exact:true}).waitFor();await snap('contact');
   assert.equal(await page.locator('[data-ux-action="handbook"]').count(),0);
