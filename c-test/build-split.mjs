@@ -38,7 +38,8 @@ function compilePublic(){
  const head=section("'use strict';","const API=")+"const API=location.origin+'/api';\n"+section("const esc=","let works=")+"let works=[],tag='all',view='loading',menu=false,toastTimer,limit=10,routeClosing=false;\n"+section("let assetCache=","function createPageRecord(")+section("function splitCatalog(","async function savePageSettings(");
  const read=`async function api(path){
   if(path!=='/catalog'&&path!=='/cms'&&!/^\\/assets\\/[a-f0-9-]{36}$/.test(path))throw Error('公開API以外は使用できません。');
-  const r=await fetch(API+path,{method:'GET',cache:'no-store',credentials:'omit',redirect:'error'});
+  // Cloudflare Access uses the same-origin authentication cookie for every API request.
+  const r=await fetch(API+path,{method:'GET',cache:'no-store',credentials:'same-origin',redirect:'error'});
   if(!r.ok)throw Error('作品を読み込めませんでした。');return r;
  }
  async function dbRead(){const r=await api('/catalog'),c=await r.json();if(c.role!=='public'||!Array.isArray(c.works))throw Error('公開APIの接続を確認してください。');const list=splitCatalog(c.works.filter(w=>w?.status==='published'));cmsSetPublic(await (await api('/cms')).json());return list}
