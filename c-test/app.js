@@ -39,7 +39,8 @@ async function dbRead(){const c=await apiJSON('/catalog');revision=c.revision;re
 async function dbWrite(list,record=pageRecord){if(!admin||!adminToken)throw Error('管理者としてログインしてください。');const payload=record?[...list,record]:list;const r=await apiJSON('/catalog',{method:'PUT',data:{revision,works:payload}});revision=r.revision}
 function checkNew(p,c){if(Array.from(p).length<15||p.length>128)throw Error('15〜128文字のパスワードを設定してください。');if(p!==c)throw Error('確認用パスワードが一致しません。')}
 function loadAsset(el){
- const id=el.dataset.asset;if(!id||el.dataset.loading||!viewerToken)return;el.dataset.loading='1';
+ const id=el.dataset.asset;if(!id||el.dataset.loading||!viewerToken)return;el.dataset.loading='1';el.loading='eager'; // IntersectionObserver already controls when the image is requested.
+
  if(!assetCache.has(id)){const task=api('/assets/'+encodeURIComponent(id)).then(r=>r.blob()).then(blob=>URL.createObjectURL(blob));assetCache.set(id,task);task.catch(()=>{if(assetCache.get(id)===task)assetCache.delete(id)})}
  const task=assetCache.get(id);
  task.then(url=>{if(el.isConnected&&el.dataset.asset===id&&assetCache.get(id)===task)el.src=url}).catch(()=>{if(el.isConnected&&el.dataset.asset===id){el.alt+='（読み込み失敗）';el.classList.add('image-error')}})
